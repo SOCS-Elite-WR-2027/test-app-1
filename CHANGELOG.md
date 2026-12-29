@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [fd3694a] - 2026-12-29 15:30:39 IST
+
+- **Progression**: `c3787fd` --> `9c201a1` --> `fd3694a`
+- **Old Commit Hash**: `c3787fd`
+- **New Commit Hash**: `fd3694a`
+- **Timestamp (IST)**: `2026-12-29 15:30:39 IST`
+- **Commit Message**: `feat: wire quiz from topic detail`
+
+### Progression Summary
+Updated TopicDetailScreen to check for sample questions and wire Test your knowledge to the QuizScreen route.
+When a topic has no quiz, the button is disabled and labelled Quiz coming soon.
+_app.dart now passes the filtered question list to QuizScreen and guards against empty quizzes; flutter analyze reported no issues.
+
+### Keylogger Report
+The newest log, 2026-12-29__15-03-09.log, recorded the prompt to wire Test your knowledge and disable it when no quiz exists.
+It shows the analyze step and quiz-wiring commit message.
+The next quick-reference prompt is also being typed; setup and the keylogger source were not modified.
+
+---
+
 ## [c3787fd] - 2026-12-29 15:30:00 IST
 
 - **Progression**: `caac7f9` --> `19d36f4` --> `c3787fd`
