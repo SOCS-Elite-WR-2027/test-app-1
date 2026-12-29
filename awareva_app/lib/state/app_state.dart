@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 
 import '../models/reminder.dart';
 import '../models/saved_place.dart';
@@ -34,6 +35,7 @@ class AppState extends ChangeNotifier {
   final List<Reminder> _reminders = <Reminder>[];
   final List<SavedPlace> _savedPlaces = <SavedPlace>[];
   final List<String> _customCategories = <String>[];
+  UserSettings _settings = const UserSettings();
 
   bool _loaded = false;
   bool _isLoading = false;
@@ -89,6 +91,9 @@ class AppState extends ChangeNotifier {
 
   /// User-defined custom reminder categories.
   List<String> get customCategories => List.unmodifiable(_customCategories);
+
+  /// Persisted user preferences (theme, notifications, location).
+  UserSettings get settings => _settings;
 
   /// Combined built-in and custom reminder categories.
   List<String> get allCategories {
@@ -148,6 +153,7 @@ class AppState extends ChangeNotifier {
       _customCategories
         ..clear()
         ..addAll(stored.customCategories);
+      _settings = stored.settings;
 
       final launchReminderId = await _notificationService.initialize();
       if (launchReminderId != null && launchReminderId.isNotEmpty) {
@@ -405,6 +411,36 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  /// Updates and persists the user's preferred [ThemeMode].
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_settings.themeMode == mode) {
+      return;
+    }
+    _settings = _settings.copyWith(themeMode: mode);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Updates and persists the notification preference.
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    if (_settings.notificationsEnabled == enabled) {
+      return;
+    }
+    _settings = _settings.copyWith(notificationsEnabled: enabled);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Updates and persists the location preference.
+  Future<void> setLocationEnabled(bool enabled) async {
+    if (_settings.locationEnabled == enabled) {
+      return;
+    }
+    _settings = _settings.copyWith(locationEnabled: enabled);
+    notifyListeners();
+    await _persist();
+  }
+
   /// Writes the current state to local storage, recording any failure.
   Future<void> _persist() async {
     final ok = await _storage.save(
@@ -413,6 +449,7 @@ class AppState extends ChangeNotifier {
       reminders: _reminders,
       savedPlaces: _savedPlaces,
       customCategories: _customCategories,
+      settings: _settings,
     );
     final message = ok ? null : 'Could not save your progress locally.';
     if (message != _lastSaveError) {

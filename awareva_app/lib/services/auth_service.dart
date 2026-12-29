@@ -136,6 +136,8 @@ abstract class AuthService {
     required String password,
   });
 
+  Future<AuthUser> updateDisplayName(String name);
+
   Future<void> sendPasswordResetEmail({required String email});
 
   Future<void> signOut();
@@ -344,6 +346,32 @@ class AppAuthService implements AuthService {
     await _persistSession(user);
     _currentUser = user;
     return user;
+  }
+
+  @override
+  Future<AuthUser> updateDisplayName(String name) async {
+    final current = _currentUser;
+    if (current == null) {
+      throw const AuthException('Sign in to edit your profile.');
+    }
+    final trimmed = name.trim();
+    if (trimmed.length < 2) {
+      throw const AuthException('Full name must be at least 2 characters.');
+    }
+
+    if (_firebaseConfigured) {
+      await FirebaseAuth.instance.currentUser?.updateDisplayName(trimmed);
+    }
+
+    final updated = AuthUser(
+      uid: current.uid,
+      email: current.email,
+      displayName: trimmed,
+      isFirebaseBacked: current.isFirebaseBacked,
+    );
+    await _persistSession(updated);
+    _currentUser = updated;
+    return updated;
   }
 
   @override

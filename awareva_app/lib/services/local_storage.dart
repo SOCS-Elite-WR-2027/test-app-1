@@ -1,10 +1,56 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/reminder.dart';
 import '../models/saved_place.dart';
+
+/// Persisted user preferences for theme, notifications, and location.
+@immutable
+class UserSettings {
+  const UserSettings({
+    this.themeMode = ThemeMode.system,
+    this.notificationsEnabled = true,
+    this.locationEnabled = true,
+  });
+
+  final ThemeMode themeMode;
+  final bool notificationsEnabled;
+  final bool locationEnabled;
+
+  UserSettings copyWith({
+    ThemeMode? themeMode,
+    bool? notificationsEnabled,
+    bool? locationEnabled,
+  }) {
+    return UserSettings(
+      themeMode: themeMode ?? this.themeMode,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      locationEnabled: locationEnabled ?? this.locationEnabled,
+    );
+  }
+
+  factory UserSettings.fromJson(Map<String, dynamic> json) {
+    final modeName = json['themeMode'] as String?;
+    return UserSettings(
+      themeMode: ThemeMode.values.firstWhere(
+        (m) => m.name == modeName,
+        orElse: () => ThemeMode.system,
+      ),
+      notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+      locationEnabled: json['locationEnabled'] as bool? ?? true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'themeMode': themeMode.name,
+        'notificationsEnabled': notificationsEnabled,
+        'locationEnabled': locationEnabled,
+      };
+}
 
 /// Data persisted by [LocalStorage] as a single JSON document.
 @immutable
@@ -15,6 +61,7 @@ class StoredState {
     this.reminders = const <Reminder>[],
     this.savedPlaces = const <SavedPlace>[],
     this.customCategories = const <String>[],
+    this.settings = const UserSettings(),
   });
 
   final Set<String> bookmarks;
@@ -22,6 +69,7 @@ class StoredState {
   final List<Reminder> reminders;
   final List<SavedPlace> savedPlaces;
   final List<String> customCategories;
+  final UserSettings settings;
 }
 
 /// Saves and loads AwareVA state as JSON in [SharedPreferences].
@@ -111,12 +159,18 @@ class LocalStorage {
         }
       }
 
+      final rawSettings = decoded['settings'];
+      final settings = rawSettings is Map
+          ? UserSettings.fromJson(Map<String, dynamic>.from(rawSettings))
+          : const UserSettings();
+
       return StoredState(
         bookmarks: bookmarks,
         bestScores: bestScores,
         reminders: reminders,
         savedPlaces: savedPlaces,
         customCategories: customCategories,
+        settings: settings,
       );
     } catch (error, stackTrace) {
       debugPrint('LocalStorage: failed to load state: $error');
@@ -134,6 +188,7 @@ class LocalStorage {
     List<Reminder> reminders = const <Reminder>[],
     List<SavedPlace> savedPlaces = const <SavedPlace>[],
     List<String> customCategories = const <String>[],
+    UserSettings settings = const UserSettings(),
   }) async {
     try {
       final payload = jsonEncode({
@@ -142,6 +197,7 @@ class LocalStorage {
         'reminders': reminders.map((r) => r.toJson()).toList(),
         'savedPlaces': savedPlaces.map((p) => p.toJson()).toList(),
         'customCategories': customCategories,
+        'settings': settings.toJson(),
       });
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(key, payload);

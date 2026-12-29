@@ -294,6 +294,8 @@ class _AwarevaAppState extends State<AwarevaApp> {
         key: const ValueKey('main-shell-screen'),
         appState: _appState,
         user: _currentUser,
+        authService: _authService,
+        onUserUpdated: (updated) => setState(() => _currentUser = updated),
         onExploreTopics: _openTopicList,
         onLogout: _signOut,
       );
@@ -312,16 +314,19 @@ class _AwarevaAppState extends State<AwarevaApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Awareva',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: _navigatorKey,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        child: _buildHome(),
+    return ListenableBuilder(
+      listenable: _appState,
+      builder: (context, _) => MaterialApp(
+        title: 'Awareva',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: _navigatorKey,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: _appState.settings.themeMode,
+        home: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: _buildHome(),
+        ),
       ),
     );
   }

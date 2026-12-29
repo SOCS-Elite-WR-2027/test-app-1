@@ -5,7 +5,6 @@ import '../services/auth_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
-import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_state_view.dart';
 import '../widgets/app_text_input.dart';
@@ -13,6 +12,7 @@ import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 import 'dashboard_screen.dart';
 import 'map_screen.dart';
+import 'profile_screen.dart';
 import 'reminder_detail_screen.dart';
 import 'reminder_form_sheet.dart';
 
@@ -26,6 +26,8 @@ class MainShellScreen extends StatefulWidget {
     super.key,
     required this.appState,
     this.user,
+    this.authService,
+    this.onUserUpdated,
     this.onExploreTopics,
     this.onLogout,
     this.referenceTime,
@@ -33,6 +35,8 @@ class MainShellScreen extends StatefulWidget {
 
   final AppState appState;
   final AuthUser? user;
+  final AuthService? authService;
+  final ValueChanged<AuthUser>? onUserUpdated;
   final VoidCallback? onExploreTopics;
   final VoidCallback? onLogout;
   final DateTime? referenceTime;
@@ -84,9 +88,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
               user: widget.user,
               onExploreTopics: widget.onExploreTopics,
             ),
-            _ProfileTab(
+            ProfileScreen(
               appState: widget.appState,
               user: widget.user,
+              authService: widget.authService,
+              onUserUpdated: widget.onUserUpdated,
               onExploreTopics: widget.onExploreTopics,
               onLogout: widget.onLogout,
             ),
@@ -663,118 +669,6 @@ class _SharedTab extends StatelessWidget {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileTab extends StatelessWidget {
-  const _ProfileTab({
-    required this.appState,
-    this.user,
-    this.onExploreTopics,
-    this.onLogout,
-  });
-
-  final AppState appState;
-  final AuthUser? user;
-  final VoidCallback? onExploreTopics;
-  final VoidCallback? onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final name = user?.displayName?.trim().isNotEmpty == true
-        ? user!.displayName!
-        : 'RemindMeThere Member';
-    final email = user?.email ?? 'Signed in';
-
-    return Scaffold(
-      appBar: _brandedAppBar('Profile'),
-      body: SafeArea(
-        child: ResponsiveContainer(
-          maxWidth: AppBreakpoints.maxContentWidth,
-          padding: EdgeInsets.zero,
-          child: ListView(
-            padding: EdgeInsets.all(
-              ResponsiveContainer.horizontalPaddingFor(
-                MediaQuery.sizeOf(context).width,
-              ),
-            ),
-            children: [
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.xl),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundColor:
-                          AppColors.brandPrimary.withValues(alpha: 0.14),
-                      child: const Icon(
-                        Icons.person_outline,
-                        color: AppColors.brandPrimary,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: theme.textTheme.titleLarge),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(email, style: theme.textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              ListenableBuilder(
-                listenable: appState,
-                builder: (context, _) => AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Saved activity',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        '${appState.reminders.length} reminders · ${appState.bookmarks.length} bookmarked topics',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (onExploreTopics != null) ...[
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: 'Explore Topics',
-                  icon: Icons.menu_book_outlined,
-                  variant: AppButtonVariant.outline,
-                  expanded: true,
-                  onPressed: onExploreTopics,
-                ),
-              ],
-              if (onLogout != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  label: 'Sign out',
-                  icon: Icons.logout,
-                  variant: AppButtonVariant.danger,
-                  expanded: true,
-                  onPressed: onLogout,
-                ),
-              ],
-            ],
-          ),
         ),
       ),
     );
