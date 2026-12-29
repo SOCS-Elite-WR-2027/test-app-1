@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9f4eeda] - 2026-12-29 15:15:25 IST
+
+- **Progression**: `02e6b30` --> `22c8313` --> `9f4eeda`
+- **Old Commit Hash**: `02e6b30`
+- **New Commit Hash**: `9f4eeda`
+- **Timestamp (IST)**: `2026-12-29 15:15:25 IST`
+- **Commit Message**: `feat: persist bookmarks and scores locally`
+
+### Progression Summary
+Added awareva_app/lib/services/local_storage.dart to save and load bookmarks and best scores as one JSON document in SharedPreferences.
+Handled corrupt JSON, wrong types and storage exceptions by falling back to empty state, and exposed lastSaveError on AppState.
+Refactored AppState to use LocalStorage for load, toggleBookmark and setBestScore; flutter analyze reported no issues.
+
+### Keylogger Report
+The newest log, 2026-12-29__15-03-09.log, recorded the prompt asking for SharedPreferences JSON storage with error handling.
+It shows the requested save/load behavior, analyze run and persist commit message.
+The next prompt about progress helpers is also being typed; setup and the keylogger source were not modified.
+
+---
+
 ## [02e6b30] - 2026-12-29 15:14:07 IST
 
 - **Progression**: `488c8ab` --> `0f391ef` --> `02e6b30`
