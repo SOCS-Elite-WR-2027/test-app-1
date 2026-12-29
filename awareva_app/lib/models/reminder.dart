@@ -12,6 +12,30 @@ enum ReminderStatus {
   final String label;
 }
 
+/// Category grouping for a [Reminder].
+enum ReminderCategory {
+  general('General'),
+  errands('Errands'),
+  work('Work'),
+  health('Health'),
+  personal('Personal');
+
+  const ReminderCategory(this.label);
+
+  final String label;
+}
+
+/// Urgency level for a [Reminder].
+enum ReminderPriority {
+  low('Low'),
+  medium('Medium'),
+  high('High');
+
+  const ReminderPriority(this.label);
+
+  final String label;
+}
+
 /// A location-aware reminder persisted locally in [LocalStorage].
 @immutable
 class Reminder {
@@ -20,6 +44,8 @@ class Reminder {
     required this.title,
     this.locationName = '',
     this.notes = '',
+    this.category = ReminderCategory.general,
+    this.priority = ReminderPriority.medium,
     this.dueAt,
     this.isCompleted = false,
     required this.createdAt,
@@ -29,6 +55,8 @@ class Reminder {
   final String title;
   final String locationName;
   final String notes;
+  final ReminderCategory category;
+  final ReminderPriority priority;
   final DateTime? dueAt;
   final bool isCompleted;
   final DateTime createdAt;
@@ -54,6 +82,8 @@ class Reminder {
     String? title,
     String? locationName,
     String? notes,
+    ReminderCategory? category,
+    ReminderPriority? priority,
     DateTime? dueAt,
     bool clearDueAt = false,
     bool? isCompleted,
@@ -64,6 +94,8 @@ class Reminder {
       title: title ?? this.title,
       locationName: locationName ?? this.locationName,
       notes: notes ?? this.notes,
+      category: category ?? this.category,
+      priority: priority ?? this.priority,
       dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
       isCompleted: isCompleted ?? this.isCompleted,
       createdAt: createdAt ?? this.createdAt,
@@ -78,6 +110,14 @@ class Reminder {
       title: json['title'] as String? ?? '',
       locationName: json['locationName'] as String? ?? '',
       notes: json['notes'] as String? ?? '',
+      category: ReminderCategory.values.firstWhere(
+        (c) => c.name == json['category'],
+        orElse: () => ReminderCategory.general,
+      ),
+      priority: ReminderPriority.values.firstWhere(
+        (p) => p.name == json['priority'],
+        orElse: () => ReminderPriority.medium,
+      ),
       dueAt: dueRaw != null ? DateTime.tryParse(dueRaw) : null,
       isCompleted: json['isCompleted'] as bool? ?? false,
       createdAt: (createdRaw != null ? DateTime.tryParse(createdRaw) : null) ??
@@ -90,6 +130,8 @@ class Reminder {
         'title': title,
         'locationName': locationName,
         'notes': notes,
+        'category': category.name,
+        'priority': priority.name,
         'dueAt': dueAt?.toIso8601String(),
         'isCompleted': isCompleted,
         'createdAt': createdAt.toIso8601String(),

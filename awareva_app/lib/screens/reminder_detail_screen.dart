@@ -1,0 +1,265 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/reminder.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/responsive_container.dart';
+import '../widgets/status_badge.dart';
+import 'reminder_form_sheet.dart';
+
+/// Detail view for inspecting, completing, editing, or deleting a [Reminder].
+class ReminderDetailScreen extends StatelessWidget {
+  const ReminderDetailScreen({
+    super.key,
+    required this.reminderId,
+    required this.appState,
+    this.referenceTime,
+  });
+
+  final String reminderId;
+  final AppState appState;
+  final DateTime? referenceTime;
+
+  Color _statusColor(ReminderStatus status) {
+    switch (status) {
+      case ReminderStatus.upcoming:
+        return AppColors.info;
+      case ReminderStatus.completed:
+        return AppColors.success;
+      case ReminderStatus.pending:
+        return AppColors.warning;
+      case ReminderStatus.overdue:
+        return AppColors.danger;
+    }
+  }
+
+  Color _priorityColor(ReminderPriority priority) {
+    switch (priority) {
+      case ReminderPriority.low:
+        return AppColors.info;
+      case ReminderPriority.medium:
+        return AppColors.warning;
+      case ReminderPriority.high:
+        return AppColors.danger;
+    }
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final h = dt.hour.toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '${dt.year}-$m-$d $h:$min';
+  }
+
+  Future<void> _editReminder(BuildContext context, Reminder current) async {
+    final updated = await showReminderFormSheet(context, existing: current);
+    if (updated != null) {
+      await appState.updateReminder(updated);
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context, Reminder current) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete reminder?'),
+        content: Text('Remove "${current.title}" from your saved reminders?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(dialogContext).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await appState.deleteReminder(current.id);
+      if (context.mounted) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final match = appState.reminders
+            .where((r) => r.id == reminderId)
+            .toList(growable: false);
+        if (match.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Reminder')),
+            body: const Center(child: Text('Reminder not found.')),
+          );
+        }
+
+        final reminder = match.first;
+        final status = reminder.statusAt(referenceTime);
+        final width = MediaQuery.sizeOf(context).width;
+
+        return Scaffold(
+          appBar: AppBar(
+            flexibleSpace: const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.brandIndigo,
+                    AppColors.brandPrimary,
+                    AppColors.brandViolet,
+                  ],
+                ),
+              ),
+            ),
+            title: const Text('Reminder Details'),
+            actions: [
+              IconButton(
+                tooltip: 'Edit reminder',
+                onPressed: () => _editReminder(context, reminder),
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: 'Delete reminder',
+                onPressed: () => _confirmDelete(context, reminder),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: ResponsiveContainer(
+              padding: EdgeInsets.zero,
+              child: ListView(
+                padding: EdgeInsets.all(
+                  ResponsiveContainer.horizontalPaddingFor(width),
+                ),
+                children: [
+                  AppCard(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            StatusBadge(
+                              label: status.label,
+                              color: _statusColor(status),
+                            ),
+                            StatusBadge(
+                              label: reminder.category.label,
+                              color: AppColors.brandPrimary,
+                              icon: Icons.folder_outlined,
+                            ),
+                            StatusBadge(
+                              label: '${reminder.priority.label} priority',
+                              color: _priorityColor(reminder.priority),
+                              icon: Icons.flag_outlined,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          reminder.title,
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        if (reminder.notes.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            reminder.notes,
+                            style: theme.textTheme.bodyLarge,
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.lg),
+                        if (reminder.locationName.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 18,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  reminder.locationName,
+                                  style: theme.textTheme.bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.schedule,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              reminder.dueAt != null
+                                  ? 'Due ${_formatDateTime(reminder.dueAt!)}'
+                                  : 'No due date scheduled',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  AppButton(
+                    label: reminder.isCompleted
+                        ? 'Mark as incomplete'
+                        : 'Mark as completed',
+                    icon: reminder.isCompleted
+                        ? Icons.replay
+                        : Icons.check_circle_outline,
+                    expanded: true,
+                    onPressed: () =>
+                        appState.toggleReminderCompleted(reminder.id),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    label: 'Edit reminder',
+                    icon: Icons.edit_outlined,
+                    variant: AppButtonVariant.outline,
+                    expanded: true,
+                    onPressed: () => _editReminder(context, reminder),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    label: 'Delete reminder',
+                    icon: Icons.delete_outline,
+                    variant: AppButtonVariant.danger,
+                    expanded: true,
+                    onPressed: () => _confirmDelete(context, reminder),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

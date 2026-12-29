@@ -5,13 +5,13 @@ import '../services/auth_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
-import '../utils/validation_helpers.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_state_view.dart';
-import '../widgets/app_text_input.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
+import 'reminder_detail_screen.dart';
+import 'reminder_form_sheet.dart';
 
 /// Modern authenticated dashboard showing a personalized greeting, live
 /// reminder summaries, quick actions, and saved reminders.
@@ -66,16 +66,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _openCreateReminderSheet() async {
-    final created = await showModalBottomSheet<Reminder>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const _CreateReminderSheet(),
-    );
-
+    final created = await showReminderFormSheet(context);
     if (created != null) {
       await widget.appState.addReminder(created);
     }
+  }
+
+  void _openReminderDetail(Reminder reminder) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ReminderDetailScreen(
+          reminderId: reminder.id,
+          appState: widget.appState,
+          referenceTime: widget.referenceTime,
+        ),
+      ),
+    );
   }
 
   @override
@@ -262,6 +268,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _ReminderTile(
                         reminder: reminder,
                         status: reminder.statusAt(now),
+                        onTap: () => _openReminderDetail(reminder),
                         onToggle: () => widget.appState
                             .toggleReminderCompleted(reminder.id),
                         onDelete: () =>
@@ -273,150 +280,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-enum _ScheduleChoice { laterToday, tomorrow, noDueDate }
-
-class _CreateReminderSheet extends StatefulWidget {
-  const _CreateReminderSheet();
-
-  @override
-  State<_CreateReminderSheet> createState() => _CreateReminderSheetState();
-}
-
-class _CreateReminderSheetState extends State<_CreateReminderSheet> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _locationController = TextEditingController();
-  final TextEditingController _notesController = TextEditingController();
-  _ScheduleChoice _scheduleChoice = _ScheduleChoice.laterToday;
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _locationController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          0,
-          AppSpacing.xl,
-          AppSpacing.xl + bottomInset,
-        ),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'New Reminder',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppTextInput(
-                controller: _titleController,
-                label: 'Title',
-                hint: 'Pick up prescription',
-                prefixIcon: Icons.notifications_active_outlined,
-                textInputAction: TextInputAction.next,
-                validator: (v) =>
-                    ValidationHelpers.validateRequired(v, field: 'Title'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppTextInput(
-                controller: _locationController,
-                label: 'Location',
-                hint: 'City Pharmacy, Main St',
-                prefixIcon: Icons.location_on_outlined,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Schedule',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Later today'),
-                    selected: _scheduleChoice == _ScheduleChoice.laterToday,
-                    onSelected: (_) => setState(
-                      () => _scheduleChoice = _ScheduleChoice.laterToday,
-                    ),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Tomorrow'),
-                    selected: _scheduleChoice == _ScheduleChoice.tomorrow,
-                    onSelected: (_) => setState(
-                      () => _scheduleChoice = _ScheduleChoice.tomorrow,
-                    ),
-                  ),
-                  ChoiceChip(
-                    label: const Text('No due date'),
-                    selected: _scheduleChoice == _ScheduleChoice.noDueDate,
-                    onSelected: (_) => setState(
-                      () => _scheduleChoice = _ScheduleChoice.noDueDate,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              AppTextInput(
-                controller: _notesController,
-                label: 'Notes (optional)',
-                hint: 'Bring ID card',
-                prefixIcon: Icons.notes_outlined,
-                maxLines: 2,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              AppButton(
-                label: 'Save reminder',
-                icon: Icons.check,
-                expanded: true,
-                onPressed: () {
-                  if (!_formKey.currentState!.validate()) {
-                    return;
-                  }
-                  final now = DateTime.now();
-                  final DateTime? dueAt;
-                  switch (_scheduleChoice) {
-                    case _ScheduleChoice.laterToday:
-                      dueAt = now.add(const Duration(hours: 2));
-                    case _ScheduleChoice.tomorrow:
-                      dueAt = now.add(const Duration(days: 1));
-                    case _ScheduleChoice.noDueDate:
-                      dueAt = null;
-                  }
-                  Navigator.of(context).pop(
-                    Reminder(
-                      id: 'rem_${now.microsecondsSinceEpoch}',
-                      title: ValidationHelpers.sanitize(_titleController.text),
-                      locationName:
-                          ValidationHelpers.sanitize(_locationController.text),
-                      notes: ValidationHelpers.sanitize(_notesController.text),
-                      dueAt: dueAt,
-                      createdAt: now,
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -579,12 +442,14 @@ class _ReminderTile extends StatelessWidget {
   const _ReminderTile({
     required this.reminder,
     required this.status,
+    required this.onTap,
     required this.onToggle,
     required this.onDelete,
   });
 
   final Reminder reminder;
   final ReminderStatus status;
+  final VoidCallback onTap;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
 
@@ -626,6 +491,7 @@ class _ReminderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppCard(
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.md,
@@ -707,6 +573,11 @@ class _ReminderTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '${reminder.category.label} · ${reminder.priority.label} priority',
+                  style: theme.textTheme.labelSmall,
+                ),
               ],
             ),
           ),

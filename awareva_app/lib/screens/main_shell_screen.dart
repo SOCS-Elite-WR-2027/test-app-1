@@ -12,6 +12,8 @@ import '../widgets/app_text_input.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 import 'dashboard_screen.dart';
+import 'reminder_detail_screen.dart';
+import 'reminder_form_sheet.dart';
 
 /// Main authenticated navigation shell with 5 tabs:
 /// Dashboard, Reminders, Map, Shared, and Profile.
@@ -169,7 +171,34 @@ class _RemindersTabState extends State<_RemindersTab> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _brandedAppBar('Reminders'),
+      appBar: AppBar(
+        flexibleSpace: const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.brandIndigo,
+                AppColors.brandPrimary,
+                AppColors.brandViolet,
+              ],
+            ),
+          ),
+        ),
+        title: const Text('Reminders'),
+        actions: [
+          IconButton(
+            tooltip: 'New reminder',
+            onPressed: () async {
+              final created = await showReminderFormSheet(context);
+              if (created != null) {
+                await widget.appState.addReminder(created);
+              }
+            },
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ResponsiveContainer(
           maxWidth: AppBreakpoints.maxGridWidth,
@@ -247,6 +276,15 @@ class _RemindersTabState extends State<_RemindersTab> {
                         final r = items[index];
                         final status = r.statusAt(widget.referenceTime);
                         return AppCard(
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReminderDetailScreen(
+                                reminderId: r.id,
+                                appState: widget.appState,
+                                referenceTime: widget.referenceTime,
+                              ),
+                            ),
+                          ),
                           child: Row(
                             children: [
                               Checkbox(
@@ -264,13 +302,14 @@ class _RemindersTabState extends State<_RemindersTab> {
                                           .textTheme
                                           .titleMedium,
                                     ),
-                                    if (r.locationName.isNotEmpty)
-                                      Text(
-                                        r.locationName,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
+                                    Text(
+                                      r.locationName.isNotEmpty
+                                          ? '${r.category.label} · ${r.priority.label} · ${r.locationName}'
+                                          : '${r.category.label} · ${r.priority.label} priority',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
                                   ],
                                 ),
                               ),

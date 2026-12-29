@@ -140,6 +140,17 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  /// Updates an existing reminder by id and persists it locally.
+  Future<void> updateReminder(Reminder updated) async {
+    final index = _reminders.indexWhere((r) => r.id == updated.id);
+    if (index == -1) {
+      return;
+    }
+    _reminders[index] = updated;
+    notifyListeners();
+    await _persist();
+  }
+
   /// Toggles completion state for the reminder with [reminderId].
   Future<void> toggleReminderCompleted(String reminderId) async {
     final index = _reminders.indexWhere((r) => r.id == reminderId);

@@ -73,8 +73,11 @@ void main() {
       'Pick up package',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Location'),
+      find.widgetWithText(TextFormField, 'Location (optional)'),
       'Downtown Post Office',
+    );
+    await tester.ensureVisible(
+      find.widgetWithText(TextButton, 'Save reminder'),
     );
     await tester.tap(find.widgetWithText(TextButton, 'Save reminder'));
     await tester.pumpAndSettle();
