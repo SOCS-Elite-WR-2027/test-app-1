@@ -16,11 +16,13 @@ class LoginScreen extends StatefulWidget {
     required this.authService,
     this.onSuccess,
     this.onCreateAccount,
+    this.onForgotPassword,
   });
 
   final AuthService authService;
   final ValueChanged<AuthUser>? onSuccess;
   final VoidCallback? onCreateAccount;
+  final ValueChanged<String>? onForgotPassword;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -148,7 +150,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (widget.onForgotPassword != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _submitting
+                              ? null
+                              : () => widget.onForgotPassword!(
+                                    _emailController.text.trim(),
+                                  ),
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.md),
                     if (_errorMessage != null) ...[
                       AppCard(
                         padding: const EdgeInsets.all(AppSpacing.md),
@@ -215,7 +230,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.sm),
+                    if (widget.onForgotPassword != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: _submitting
+                              ? null
+                              : () => widget.onForgotPassword!(
+                                    _emailController.text.trim(),
+                                  ),
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.md),
                     AppButton(
                       label: 'Sign in',
                       icon: Icons.login,

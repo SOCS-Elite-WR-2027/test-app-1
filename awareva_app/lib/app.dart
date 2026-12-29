@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/sample_questions.dart';
 import 'data/sample_topics.dart';
 import 'models/topic.dart';
+import 'screens/forgot_password_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/quick_reference_screen.dart';
 import 'screens/quiz_screen.dart';
@@ -199,6 +200,17 @@ class _AwarevaAppState extends State<AwarevaApp> {
           _navigatorKey.currentState?.popUntil((route) => route.isFirst);
         },
         onCreateAccount: _openRegister,
+        onForgotPassword: _openForgotPassword,
+      ),
+    );
+  }
+
+  void _openForgotPassword([String initialEmail = '']) {
+    _push(
+      ForgotPasswordScreen(
+        authService: _authService,
+        initialEmail: initialEmail,
+        onBackToLogin: () => _navigatorKey.currentState?.pop(),
       ),
     );
   }
@@ -261,6 +273,7 @@ class _AwarevaAppState extends State<AwarevaApp> {
         setState(() => _currentUser = user);
       },
       onCreateAccount: _openRegister,
+      onForgotPassword: _openForgotPassword,
     );
   }
 

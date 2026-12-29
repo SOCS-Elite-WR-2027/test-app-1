@@ -136,6 +136,8 @@ abstract class AuthService {
     required String password,
   });
 
+  Future<void> sendPasswordResetEmail({required String email});
+
   Future<void> signOut();
 }
 
@@ -342,6 +344,35 @@ class AppAuthService implements AuthService {
     await _persistSession(user);
     _currentUser = user;
     return user;
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    final normalizedEmail = email.trim().toLowerCase();
+
+    if (_firebaseConfigured) {
+      try {
+        await FirebaseAuth.instance.sendPasswordResetEmail(
+          email: normalizedEmail,
+        );
+        return;
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'user-not-found') {
+          throw const AuthException(
+            'No account was found for that email address.',
+          );
+        }
+        throw AuthException(_mapFirebaseError(e));
+      }
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final users = _readLocalUsers(prefs);
+    if (!users.containsKey(normalizedEmail)) {
+      throw const AuthException(
+        'No account was found for that email address.',
+      );
+    }
   }
 
   @override
