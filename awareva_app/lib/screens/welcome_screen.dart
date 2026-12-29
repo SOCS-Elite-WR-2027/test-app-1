@@ -20,7 +20,11 @@ class WelcomeScreen extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.navy, AppColors.navyDeep],
+            colors: [
+              AppColors.brandIndigoDeep,
+              AppColors.brandPrimary,
+              AppColors.brandViolet,
+            ],
           ),
         ),
         child: SafeArea(
@@ -37,17 +41,27 @@ class WelcomeScreen extends StatelessWidget {
                       width: 112,
                       height: 112,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.teal.withValues(alpha: 0.18),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(28),
+                        ),
                         border: Border.all(
-                          color: AppColors.gold.withValues(alpha: 0.7),
+                          color: AppColors.brandLavender.withValues(alpha: 0.45),
                           width: 2,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.brandIndigoDeep
+                                .withValues(alpha: 0.45),
+                            blurRadius: 24,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
                       ),
-                      child: const Icon(
-                        Icons.shield_outlined,
-                        size: 60,
-                        color: AppColors.tealBright,
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        'assets/branding/remindmethere_logo.png',
+                        fit: BoxFit.cover,
+                        semanticLabel: 'RemindMeThere logo',
                       ),
                     ),
                     const SizedBox(height: 28),

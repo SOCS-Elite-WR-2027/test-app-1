@@ -86,7 +86,35 @@ class _TopicListScreenState extends State<TopicListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Topics'),
+        flexibleSpace: const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.brandIndigo,
+                AppColors.brandPrimary,
+                AppColors.brandViolet,
+              ],
+            ),
+          ),
+        ),
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.all(Radius.circular(8)),
+              child: Image.asset(
+                'assets/branding/remindmethere_logo.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.cover,
+                semanticLabel: 'RemindMeThere logo',
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text('Topics'),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Bookmarks',
