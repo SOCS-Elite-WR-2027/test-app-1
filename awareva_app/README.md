@@ -20,7 +20,7 @@ samples, guidance on mobile development, and a full API reference.
 
 The Android Maps SDK reads the API key from the `MAPS_API_KEY` manifest placeholder configured in `android/app/build.gradle.kts` and `android/app/src/main/AndroidManifest.xml`. **Never commit API keys to source control.**
 
-1. In Google Cloud Console, enable **Maps SDK for Android** and create an API key.
+1. In Google Cloud Console, enable **Maps SDK for Android** and **Places API (New)**, then create an API key.
 2. Restrict the key to **Android apps** using package name `com.example.awareva_app` and your signing certificate's SHA-1 fingerprint, and restrict its API scope to **Maps SDK for Android**.
 3. Add the key locally in the gitignored `android/local.properties` file (or pass it via the `MAPS_API_KEY` environment variable):
    ```properties
