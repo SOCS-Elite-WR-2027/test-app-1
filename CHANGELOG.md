@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [d7fa21f] - 2026-12-29 15:17:58 IST
+
+- **Progression**: `9f4eeda` --> `fdf161c` --> `d7fa21f`
+- **Old Commit Hash**: `9f4eeda`
+- **New Commit Hash**: `d7fa21f`
+- **Timestamp (IST)**: `2026-12-29 15:17:58 IST`
+- **Commit Message**: `feat: add progress utilities`
+
+### Progression Summary
+Added awareva_app/lib/utils/progress_helpers.dart with the TopicStatus enum (Not started, In progress, Completed).
+Implemented getQuizPercentage, formatScore and getTopicStatus with clamping and safe handling of zero-question quizzes.
+flutter analyze reported no issues.
+
+### Keylogger Report
+The newest log, 2026-12-29__15-03-09.log, recorded the prompt requesting getQuizPercentage, formatScore and getTopicStatus helpers.
+It shows the three requested statuses, the analyze step and the progress utilities commit message.
+The next validation-helpers prompt is also being typed; setup and the keylogger source were not modified.
+
+---
+
 ## [9f4eeda] - 2026-12-29 15:15:25 IST
 
 - **Progression**: `02e6b30` --> `22c8313` --> `9f4eeda`
