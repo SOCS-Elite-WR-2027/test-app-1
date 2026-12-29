@@ -4,8 +4,12 @@ import '../data/sample_questions.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../utils/progress_helpers.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_state_view.dart';
 import '../widgets/app_text_input.dart';
+import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 
 /// Browse, search and filter legal awareness topics.
@@ -16,12 +20,18 @@ class TopicListScreen extends StatefulWidget {
     required this.appState,
     this.onTopicTap,
     this.onBookmarksTap,
+    this.isLoading = false,
+    this.errorMessage,
+    this.onRetry,
   });
 
   final List<Topic> topics;
   final AppState appState;
   final ValueChanged<Topic>? onTopicTap;
   final VoidCallback? onBookmarksTap;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback? onRetry;
 
   @override
   State<TopicListScreen> createState() => _TopicListScreenState();
@@ -79,6 +89,17 @@ class _TopicListScreenState extends State<TopicListScreen> {
     setState(() => _query = '');
   }
 
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _selectedCategory = _allCategory;
+    });
+  }
+
+  bool get _hasActiveFilters =>
+      _query.trim().isNotEmpty || _selectedCategory != _allCategory;
+
   @override
   Widget build(BuildContext context) {
     final categories = _categories;
@@ -124,81 +145,191 @@ class _TopicListScreenState extends State<TopicListScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: AppTextInput(
-                controller: _searchController,
-                hint: 'Search topics, rights, laws…',
-                prefixIcon: Icons.search,
-                textInputAction: TextInputAction.search,
-                onChanged: _onSearchChanged,
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        onPressed: _clearSearch,
-                        icon: const Icon(Icons.close),
-                      ),
-              ),
-            ),
-            SizedBox(
-              height: 48,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: categories.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final category = categories[index];
-                  final selected = category == _selectedCategory;
-                  return ChoiceChip(
-                    label: Text(category),
-                    selected: selected,
-                    onSelected: (_) =>
-                        setState(() => _selectedCategory = category),
-                    selectedColor: AppColors.teal.withValues(alpha: 0.22),
-                    labelStyle: TextStyle(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: widget.appState,
-                builder: (context, _) {
-                  if (visibleTopics.isEmpty) {
-                    return _EmptyTopics(query: _query);
-                  }
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: visibleTopics.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final topic = visibleTopics[index];
-                      return _TopicCard(
-                        topic: topic,
-                        bookmarked:
-                            widget.appState.isBookmarked(topic.id),
-                        status: ProgressHelpers.getTopicStatus(
-                          bestScore: widget.appState.getBestScore(topic.id),
-                          totalQuestions: _questionCountFor(topic.id),
+        child: ResponsiveContainer(
+          maxWidth: AppBreakpoints.maxGridWidth,
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  ResponsiveContainer.horizontalPaddingFor(
+                    MediaQuery.sizeOf(context).width,
+                  ),
+                  AppSpacing.md,
+                  ResponsiveContainer.horizontalPaddingFor(
+                    MediaQuery.sizeOf(context).width,
+                  ),
+                  AppSpacing.sm,
+                ),
+                child: AppTextInput(
+                  controller: _searchController,
+                  hint: 'Search topics, rights, laws…',
+                  prefixIcon: Icons.search,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _onSearchChanged,
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close),
                         ),
-                        onTap: () => widget.onTopicTap?.call(topic),
-                        onToggleBookmark: () =>
-                            widget.appState.toggleBookmark(topic.id),
-                      );
-                    },
-                  );
-                },
+                ),
               ),
-            ),
-          ],
+              SizedBox(
+                height: 48,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: ResponsiveContainer.horizontalPaddingFor(
+                      MediaQuery.sizeOf(context).width,
+                    ),
+                  ),
+                  itemCount: categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final category = categories[index];
+                    final selected = category == _selectedCategory;
+                    return ChoiceChip(
+                      label: Text(category),
+                      selected: selected,
+                      onSelected: (_) =>
+                          setState(() => _selectedCategory = category),
+                      selectedColor:
+                          AppColors.brandPrimary.withValues(alpha: 0.18),
+                      labelStyle: TextStyle(
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: widget.appState,
+                  builder: (context, _) {
+                    if (widget.isLoading) {
+                      return const AppLoadingState(
+                        message: 'Loading topics…',
+                      );
+                    }
+                    if (widget.errorMessage != null) {
+                      return AppErrorState(
+                        message: widget.errorMessage!,
+                        onRetry: widget.onRetry,
+                      );
+                    }
+                    if (visibleTopics.isEmpty) {
+                      return AppEmptyState(
+                        icon: Icons.search_off,
+                        title: _query.trim().isEmpty
+                            ? 'No topics in this category yet'
+                            : 'No topics match "${_query.trim()}"',
+                        message: _hasActiveFilters
+                            ? 'Try another search term or reset your filters.'
+                            : null,
+                        actionLabel: _hasActiveFilters ? 'Clear filters' : null,
+                        onAction: _hasActiveFilters ? _clearFilters : null,
+                      );
+                    }
+
+                    final width = MediaQuery.sizeOf(context).width;
+                    final gutter =
+                        ResponsiveContainer.horizontalPaddingFor(width);
+                    final isWide =
+                        ResponsiveContainer.classify(width) !=
+                        ScreenSizeClass.compact;
+
+                    return Column(
+                      children: [
+                        if (widget.appState.lastSaveError != null)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              gutter,
+                              AppSpacing.sm,
+                              gutter,
+                              0,
+                            ),
+                            child: _SaveWarningBanner(
+                              message: widget.appState.lastSaveError!,
+                            ),
+                          ),
+                        Expanded(
+                          child: isWide
+                              ? GridView.builder(
+                                  padding: EdgeInsets.fromLTRB(
+                                    gutter,
+                                    AppSpacing.sm,
+                                    gutter,
+                                    AppSpacing.xl,
+                                  ),
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: AppSpacing.md,
+                                    crossAxisSpacing: AppSpacing.md,
+                                    mainAxisExtent: 176,
+                                  ),
+                                  itemCount: visibleTopics.length,
+                                  itemBuilder: (context, index) {
+                                    final topic = visibleTopics[index];
+                                    return _TopicCard(
+                                      topic: topic,
+                                      bookmarked: widget.appState
+                                          .isBookmarked(topic.id),
+                                      status: ProgressHelpers.getTopicStatus(
+                                        bestScore: widget.appState
+                                            .getBestScore(topic.id),
+                                        totalQuestions:
+                                            _questionCountFor(topic.id),
+                                      ),
+                                      onTap: () =>
+                                          widget.onTopicTap?.call(topic),
+                                      onToggleBookmark: () => widget.appState
+                                          .toggleBookmark(topic.id),
+                                    );
+                                  },
+                                )
+                              : ListView.separated(
+                                  padding: EdgeInsets.fromLTRB(
+                                    gutter,
+                                    AppSpacing.sm,
+                                    gutter,
+                                    AppSpacing.xl,
+                                  ),
+                                  itemCount: visibleTopics.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: AppSpacing.md),
+                                  itemBuilder: (context, index) {
+                                    final topic = visibleTopics[index];
+                                    return _TopicCard(
+                                      topic: topic,
+                                      bookmarked: widget.appState
+                                          .isBookmarked(topic.id),
+                                      status: ProgressHelpers.getTopicStatus(
+                                        bestScore: widget.appState
+                                            .getBestScore(topic.id),
+                                        totalQuestions:
+                                            _questionCountFor(topic.id),
+                                      ),
+                                      onTap: () =>
+                                          widget.onTopicTap?.call(topic),
+                                      onToggleBookmark: () => widget.appState
+                                          .toggleBookmark(topic.id),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -226,16 +357,12 @@ class _TopicCard extends StatelessWidget {
     final textTheme = theme.textTheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -312,41 +439,39 @@ class _TopicCard extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 
-class _EmptyTopics extends StatelessWidget {
-  const _EmptyTopics({required this.query});
+class _SaveWarningBanner extends StatelessWidget {
+  const _SaveWarningBanner({required this.message});
 
-  final String query;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.search_off,
-              size: 48,
-              color: theme.colorScheme.onSurfaceVariant,
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      borderColor: theme.colorScheme.error.withValues(alpha: 0.4),
+      backgroundColor: theme.colorScheme.error.withValues(alpha: 0.08),
+      borderRadius: AppRadii.md,
+      child: Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 18),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              query.trim().isEmpty
-                  ? 'No topics in this category yet.'
-                  : 'No topics match "${query.trim()}".',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -4,7 +4,9 @@ import '../data/sample_questions.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../widgets/app_button.dart';
+import '../widgets/responsive_container.dart';
 
 /// Full learning view for a single legal awareness [Topic].
 class TopicDetailScreen extends StatelessWidget {
@@ -152,9 +154,20 @@ class TopicDetailScreen extends StatelessWidget {
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          children: [
+        child: ResponsiveContainer(
+          padding: EdgeInsets.zero,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.lg,
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.xxl,
+            ),
+            children: [
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -258,6 +271,7 @@ class TopicDetailScreen extends StatelessWidget {
               onPressed: () => _openQuickReference(context),
             ),
           ],
+          ),
         ),
       ),
     );

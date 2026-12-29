@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../utils/progress_helpers.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/responsive_container.dart';
 
 /// Final summary shown after the last quiz question.
 class QuizResultScreen extends StatelessWidget {
@@ -46,9 +49,20 @@ class QuizResultScreen extends StatelessWidget {
     final percentage = ProgressHelpers.getQuizPercentage(score, total);
     final message = messageFor(percentage);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
-      children: [
+    return ResponsiveContainer(
+      padding: EdgeInsets.zero,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          ResponsiveContainer.horizontalPaddingFor(
+            MediaQuery.sizeOf(context).width,
+          ),
+          AppSpacing.xxl,
+          ResponsiveContainer.horizontalPaddingFor(
+            MediaQuery.sizeOf(context).width,
+          ),
+          AppSpacing.xxl,
+        ),
+        children: [
         const Icon(
           Icons.emoji_events_outlined,
           size: 72,
@@ -70,13 +84,11 @@ class QuizResultScreen extends StatelessWidget {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(20)),
-            border: Border.all(color: theme.colorScheme.outlineVariant),
+        const SizedBox(height: AppSpacing.xl),
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.lg,
           ),
           child: Column(
             children: [
@@ -157,7 +169,8 @@ class QuizResultScreen extends StatelessWidget {
           expanded: true,
           onPressed: onBack,
         ),
-      ],
+        ],
+      ),
     );
   }
 }

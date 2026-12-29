@@ -5,7 +5,10 @@ import '../models/quiz_question.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_state_view.dart';
+import '../widgets/responsive_container.dart';
 import 'quiz_result_screen.dart';
 
 /// One-question-at-a-time quiz for a [Topic].
@@ -107,7 +110,11 @@ class _QuizScreenState extends State<QuizScreen> {
       ),
       body: SafeArea(
         child: _questions.isEmpty
-            ? _NoQuestions(topic: widget.topic)
+            ? AppEmptyState(
+                icon: Icons.quiz_outlined,
+                title: 'No quiz questions yet',
+                message: 'No quiz questions yet for ${widget.topic.title}.',
+              )
             : _finished
                 ? QuizResultScreen(
                     topic: widget.topic,
@@ -138,9 +145,20 @@ class _QuizScreenState extends State<QuizScreen> {
           color: AppColors.teal,
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            children: [
+          child: ResponsiveContainer(
+            padding: EdgeInsets.zero,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                ResponsiveContainer.horizontalPaddingFor(
+                  MediaQuery.sizeOf(context).width,
+                ),
+                AppSpacing.lg,
+                ResponsiveContainer.horizontalPaddingFor(
+                  MediaQuery.sizeOf(context).width,
+                ),
+                AppSpacing.xl,
+              ),
+              children: [
               Text(
                 'Question ${_currentIndex + 1} of ${_questions.length}',
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -174,15 +192,28 @@ class _QuizScreenState extends State<QuizScreen> {
                 _FeedbackCard(question: question, selectedIndex: _selectedIndex!),
               ],
             ],
+            ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: AppButton(
-            label: _isLastQuestion ? 'See results' : 'Next',
-            icon: _isLastQuestion ? Icons.flag_outlined : Icons.arrow_forward,
-            expanded: true,
-            onPressed: answered ? _next : null,
+        ResponsiveContainer(
+          padding: EdgeInsets.zero,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.sm,
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.lg,
+            ),
+            child: AppButton(
+              label: _isLastQuestion ? 'See results' : 'Next',
+              icon: _isLastQuestion ? Icons.flag_outlined : Icons.arrow_forward,
+              expanded: true,
+              onPressed: answered ? _next : null,
+            ),
           ),
         ),
       ],
@@ -365,38 +396,6 @@ class _FeedbackCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _NoQuestions extends StatelessWidget {
-  const _NoQuestions({required this.topic});
-
-  final Topic topic;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.quiz_outlined,
-              size: 56,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No quiz questions yet for ${topic.title}.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge,
-            ),
-          ],
-        ),
       ),
     );
   }

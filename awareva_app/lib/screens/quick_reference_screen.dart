@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/topic.dart';
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../widgets/app_button.dart';
+import '../widgets/responsive_container.dart';
 
 /// Compact revision view showing only the key points and law references
 /// for a [Topic].
@@ -19,9 +21,20 @@ class QuickReferenceScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Quick Reference')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
+        child: ResponsiveContainer(
+          padding: EdgeInsets.zero,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.md,
+              ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              ),
+              AppSpacing.xl,
+            ),
+            children: [
             Text(
               topic.title,
               style: theme.textTheme.titleMedium?.copyWith(
@@ -106,6 +119,7 @@ class QuickReferenceScreen extends StatelessWidget {
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
+          ),
         ),
       ),
     );
