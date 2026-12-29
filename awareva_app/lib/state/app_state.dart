@@ -283,6 +283,42 @@ class AppState extends ChangeNotifier {
     await _notificationService.syncTimeReminder(next);
   }
 
+  /// Pauses or resumes a recurring reminder without deleting it.
+  Future<void> setReminderPaused(String reminderId, bool paused) async {
+    final index = _reminders.indexWhere((r) => r.id == reminderId);
+    if (index == -1) {
+      return;
+    }
+    final next = _reminders[index].copyWith(isPaused: paused);
+    _reminders[index] = next;
+    notifyListeners();
+    await _persist();
+    if (paused) {
+      await _removeGeofence(reminderId);
+      await _notificationService.cancelForReminder(reminderId);
+    } else {
+      await _syncGeofence(next);
+      await _notificationService.syncTimeReminder(next);
+    }
+  }
+
+  /// Cancels the repeat schedule on [reminderId], reverting it to one-time.
+  Future<void> cancelReminderRepeat(String reminderId) async {
+    final index = _reminders.indexWhere((r) => r.id == reminderId);
+    if (index == -1) {
+      return;
+    }
+    final next = _reminders[index].copyWith(
+      recurrence: RecurrenceRule.oneTime,
+      customIntervalDays: 1,
+      isPaused: false,
+    );
+    _reminders[index] = next;
+    notifyListeners();
+    await _persist();
+    await _notificationService.syncTimeReminder(next);
+  }
+
   /// Deletes the reminder with [reminderId] and removes any geofence.
   Future<void> deleteReminder(String reminderId) async {
     final before = _reminders.length;

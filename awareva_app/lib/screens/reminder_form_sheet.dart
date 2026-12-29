@@ -48,9 +48,12 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   late final TextEditingController _titleController;
   late final TextEditingController _locationController;
   late final TextEditingController _notesController;
+  late final TextEditingController _intervalController;
 
   late ReminderCategory _category;
   late ReminderPriority _priority;
+  late RecurrenceRule _recurrence;
+  late bool _isPaused;
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
 
@@ -69,8 +72,13 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     _locationController =
         TextEditingController(text: existing?.locationName ?? '');
     _notesController = TextEditingController(text: existing?.notes ?? '');
+    _intervalController = TextEditingController(
+      text: (existing?.customIntervalDays ?? 2).toString(),
+    );
     _category = existing?.category ?? ReminderCategory.general;
     _priority = existing?.priority ?? ReminderPriority.medium;
+    _recurrence = existing?.recurrence ?? RecurrenceRule.oneTime;
+    _isPaused = existing?.isPaused ?? false;
 
     final due = existing?.dueAt;
     if (due != null) {
@@ -96,6 +104,7 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     _titleController.dispose();
     _locationController.dispose();
     _notesController.dispose();
+    _intervalController.dispose();
     super.dispose();
   }
 
@@ -168,6 +177,10 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     final existing = widget.existing;
     final place = _attachLocationTrigger ? _selectedPlace : null;
 
+    final customDays = _recurrence == RecurrenceRule.custom
+        ? (int.tryParse(_intervalController.text.trim()) ?? 1).clamp(1, 365)
+        : 1;
+
     final reminder = Reminder(
       id: existing?.id ?? 'rem_${now.microsecondsSinceEpoch}',
       title: ValidationHelpers.sanitize(_titleController.text),
@@ -182,6 +195,9 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
       notes: ValidationHelpers.sanitize(_notesController.text),
       category: _category,
       priority: _priority,
+      recurrence: _recurrence,
+      customIntervalDays: customDays,
+      isPaused: _recurrence == RecurrenceRule.oneTime ? false : _isPaused,
       dueAt: _buildDueAt(),
       isCompleted: existing?.isCompleted ?? false,
       createdAt: existing?.createdAt ?? now,
@@ -415,6 +431,46 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
                     ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.md),
+              Text('Repeat', style: theme.textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final rule in RecurrenceRule.values)
+                    ChoiceChip(
+                      label: Text(rule.label),
+                      selected: _recurrence == rule,
+                      onSelected: (_) => setState(() {
+                        _recurrence = rule;
+                        if (rule == RecurrenceRule.oneTime) {
+                          _isPaused = false;
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              if (_recurrence == RecurrenceRule.custom) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppTextInput(
+                  controller: _intervalController,
+                  label: 'Repeat every (days)',
+                  hint: '3',
+                  prefixIcon: Icons.repeat,
+                  keyboardType: TextInputType.number,
+                  validator: (v) {
+                    if (_recurrence != RecurrenceRule.custom) {
+                      return null;
+                    }
+                    final parsed = int.tryParse((v ?? '').trim());
+                    if (parsed == null || parsed < 1 || parsed > 365) {
+                      return 'Enter a number of days between 1 and 365.';
+                    }
+                    return null;
+                  },
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
               AppButton(
                 label: _isEditing ? 'Update reminder' : 'Save reminder',

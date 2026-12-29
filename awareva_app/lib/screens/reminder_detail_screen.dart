@@ -177,6 +177,16 @@ class ReminderDetailScreen extends StatelessWidget {
                               color: _priorityColor(reminder.priority),
                               icon: Icons.flag_outlined,
                             ),
+                            if (reminder.isRecurring)
+                              StatusBadge(
+                                label: reminder.recurrenceSummary,
+                                color: reminder.isPaused
+                                    ? AppColors.warning
+                                    : AppColors.brandViolet,
+                                icon: reminder.isPaused
+                                    ? Icons.pause_circle_outline
+                                    : Icons.repeat,
+                              ),
                           ],
                         ),
                         const SizedBox(height: AppSpacing.lg),
@@ -253,6 +263,29 @@ class ReminderDetailScreen extends StatelessWidget {
                     expanded: true,
                     onPressed: () => _editReminder(context, reminder),
                   ),
+                  if (reminder.isRecurring && !reminder.isCompleted) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: reminder.isPaused ? 'Resume repeat' : 'Pause repeat',
+                      icon: reminder.isPaused
+                          ? Icons.play_arrow_outlined
+                          : Icons.pause_circle_outline,
+                      variant: AppButtonVariant.outline,
+                      expanded: true,
+                      onPressed: () => appState.setReminderPaused(
+                        reminder.id,
+                        !reminder.isPaused,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: 'Cancel repeat',
+                      icon: Icons.repeat_one_outlined,
+                      variant: AppButtonVariant.outline,
+                      expanded: true,
+                      onPressed: () => appState.cancelReminderRepeat(reminder.id),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
                   AppButton(
                     label: 'Delete reminder',

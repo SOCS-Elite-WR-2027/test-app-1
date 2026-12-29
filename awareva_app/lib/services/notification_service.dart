@@ -149,36 +149,79 @@ class LocalNotificationService implements NotificationService {
 
     await _plugin.cancel(id: id);
 
-    final due = reminder.dueAt;
-    if (reminder.isCompleted || due == null || !due.isAfter(DateTime.now())) {
+    if (reminder.isCompleted || reminder.isPaused) {
       return;
     }
 
-    final scheduled = tz.TZDateTime.from(due, tz.local);
-    await _plugin.zonedSchedule(
-      id: id,
-      title: reminder.title,
-      body: reminder.locationName.isNotEmpty
-          ? 'Due now · ${reminder.locationName}'
-          : 'Reminder due now',
-      scheduledDate: scheduled,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          timeChannelId,
-          'Scheduled Reminders',
-          channelDescription: 'Time-based reminder alerts.',
-          importance: Importance.high,
-          priority: Priority.high,
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: reminder.id,
+    final nextOccurrence = reminder.nextOccurrenceAfter(DateTime.now());
+    if (nextOccurrence == null) {
+      return;
+    }
+
+    final scheduled = tz.TZDateTime(
+      tz.local,
+      nextOccurrence.year,
+      nextOccurrence.month,
+      nextOccurrence.day,
+      nextOccurrence.hour,
+      nextOccurrence.minute,
     );
+
+    final DateTimeComponents? matchComponents;
+    switch (reminder.recurrence) {
+      case RecurrenceRule.daily:
+        matchComponents = DateTimeComponents.time;
+      case RecurrenceRule.weekly:
+        matchComponents = DateTimeComponents.dayOfWeekAndTime;
+      case RecurrenceRule.monthly:
+        matchComponents = DateTimeComponents.dayOfMonthAndTime;
+      case RecurrenceRule.oneTime:
+      case RecurrenceRule.custom:
+        matchComponents = null;
+    }
+
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        timeChannelId,
+        'Scheduled Reminders',
+        channelDescription: 'Time-based reminder alerts.',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+    );
+    final body = reminder.locationName.isNotEmpty
+        ? 'Due now · ${reminder.locationName}'
+        : 'Reminder due now';
+
+    try {
+      await _plugin.zonedSchedule(
+        id: id,
+        title: reminder.title,
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: matchComponents,
+        payload: reminder.id,
+      );
+    } on PlatformException {
+      // Android 12+ may restrict exact alarms; fall back to inexact scheduling.
+      await _plugin.zonedSchedule(
+        id: id,
+        title: reminder.title,
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: matchComponents,
+        payload: reminder.id,
+      );
+    }
   }
 
   @override
   Future<void> showLocationTriggered(Reminder reminder) async {
-    if (reminder.isCompleted) {
+    if (reminder.isCompleted || reminder.isPaused) {
       return;
     }
 
