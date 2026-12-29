@@ -6,22 +6,28 @@ import '../models/reminder.dart';
 import '../models/saved_place.dart';
 import '../services/geofence_service.dart';
 import '../services/local_storage.dart';
+import '../services/notification_service.dart';
 
 /// App-wide state for bookmarked topics, best quiz scores, reminders, and
 /// saved places.
 ///
 /// Persists changes locally as JSON with [LocalStorage] and syncs active
-/// location triggers with [GeofenceService].
+/// location triggers with [GeofenceService] and [NotificationService].
 class AppState extends ChangeNotifier {
   AppState({
     LocalStorage? storage,
     GeofenceService? geofenceService,
+    NotificationService? notificationService,
   })  : _storage = storage ?? const LocalStorage(),
-        _geofenceService = geofenceService ?? AndroidGeofenceService();
+        _geofenceService = geofenceService ?? AndroidGeofenceService(),
+        _notificationService =
+            notificationService ?? LocalNotificationService();
 
   final LocalStorage _storage;
   final GeofenceService _geofenceService;
+  final NotificationService _notificationService;
   StreamSubscription<GeofenceEvent>? _geofenceSubscription;
+  StreamSubscription<String>? _notificationTapSubscription;
 
   final Set<String> _bookmarks = <String>{};
   final Map<String, int> _bestScores = <String, int>{};
@@ -35,6 +41,7 @@ class AppState extends ChangeNotifier {
   String? _lastSaveError;
   String? _geofenceWarning;
   GeofenceEvent? _lastTriggeredEvent;
+  String? _pendingNotificationReminderId;
 
   /// Whether persisted data has been loaded from disk.
   bool get isLoaded => _loaded;
@@ -56,6 +63,16 @@ class AppState extends ChangeNotifier {
 
   /// Exposed for UI readiness checks (background permission / battery settings).
   GeofenceService get geofenceService => _geofenceService;
+
+  /// Reminder id from a tapped notification waiting to be opened.
+  String? get pendingNotificationReminderId => _pendingNotificationReminderId;
+
+  /// Consumes and clears [pendingNotificationReminderId] once navigated.
+  String? consumePendingNotificationReminderId() {
+    final id = _pendingNotificationReminderId;
+    _pendingNotificationReminderId = null;
+    return id;
+  }
 
   /// Ids of all bookmarked topics.
   Set<String> get bookmarks => Set.unmodifiable(_bookmarks);
@@ -111,12 +128,20 @@ class AppState extends ChangeNotifier {
         ..clear()
         ..addAll(stored.savedPlaces);
 
+      final launchReminderId = await _notificationService.initialize();
+      if (launchReminderId != null && launchReminderId.isNotEmpty) {
+        _pendingNotificationReminderId = launchReminderId;
+      }
+      _notificationTapSubscription ??=
+          _notificationService.notificationTaps.listen(_handleNotificationTap);
+
       _geofenceSubscription ??=
           _geofenceService.events.listen(_handleGeofenceEvent);
       for (final reminder in _reminders) {
         if (reminder.hasLocationTrigger && !reminder.isCompleted) {
           await _syncGeofence(reminder);
         }
+        await _notificationService.syncTimeReminder(reminder);
       }
 
       _loaded = true;
@@ -138,6 +163,8 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _geofenceSubscription?.cancel();
+    _notificationTapSubscription?.cancel();
+    _notificationService.dispose();
     super.dispose();
   }
 
@@ -171,11 +198,25 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  void _handleNotificationTap(String reminderId) {
+    if (_disposed || reminderId.isEmpty) {
+      return;
+    }
+    _pendingNotificationReminderId = reminderId;
+    notifyListeners();
+  }
+
   void _handleGeofenceEvent(GeofenceEvent event) {
     if (_disposed) {
       return;
     }
     _lastTriggeredEvent = event;
+    final matches = _reminders
+        .where((r) => r.id == event.reminderId && !r.isCompleted)
+        .toList(growable: false);
+    if (matches.isNotEmpty) {
+      _notificationService.showLocationTriggered(matches.first);
+    }
     notifyListeners();
   }
 
@@ -211,6 +252,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _persist();
     await _syncGeofence(reminder);
+    await _notificationService.syncTimeReminder(reminder);
   }
 
   /// Updates an existing reminder by id, persists it, and syncs geofence.
@@ -223,6 +265,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _persist();
     await _syncGeofence(updated);
+    await _notificationService.syncTimeReminder(updated);
   }
 
   /// Toggles completion state for the reminder with [reminderId].
@@ -237,6 +280,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _persist();
     await _syncGeofence(next);
+    await _notificationService.syncTimeReminder(next);
   }
 
   /// Deletes the reminder with [reminderId] and removes any geofence.
@@ -249,6 +293,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _persist();
     await _removeGeofence(reminderId);
+    await _notificationService.cancelForReminder(reminderId);
   }
 
   /// Adds a new saved place and persists it locally.

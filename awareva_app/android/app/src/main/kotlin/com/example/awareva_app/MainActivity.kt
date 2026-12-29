@@ -33,9 +33,13 @@ class MainActivity : FlutterActivity() {
         PendingIntent.getBroadcast(this, 0, intent, flags)
     }
 
+    private var initialLaunchReminderId: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         geofencingClient = LocationServices.getGeofencingClient(this)
+        initialLaunchReminderId =
+            intent?.getStringExtra(GeofenceBroadcastReceiver.EXTRA_REMINDER_ID)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -69,6 +73,11 @@ class MainActivity : FlutterActivity() {
             "openBatteryOptimizationSettings" -> {
                 openBatteryOptimizationSettings()
                 result.success(true)
+            }
+            "consumeLaunchReminderId" -> {
+                val id = initialLaunchReminderId
+                initialLaunchReminderId = null
+                result.success(id)
             }
             else -> result.notImplemented()
         }
@@ -185,6 +194,16 @@ class MainActivity : FlutterActivity() {
                     null,
                 )
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val reminderId =
+            intent.getStringExtra(GeofenceBroadcastReceiver.EXTRA_REMINDER_ID)
+        if (!reminderId.isNullOrEmpty()) {
+            initialLaunchReminderId = reminderId
+        }
     }
 
     companion object {

@@ -9,6 +9,7 @@ import 'screens/main_shell_screen.dart';
 import 'screens/quick_reference_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'screens/register_screen.dart';
+import 'screens/reminder_detail_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/topic_detail_screen.dart';
 import 'screens/topic_list_screen.dart';
@@ -84,11 +85,38 @@ class _AwarevaAppState extends State<AwarevaApp> {
     _useAuthGate =
         widget.useAuthGate ?? (_ownsAppState || widget.authService != null);
 
+    _appState.addListener(_handleAppStateChanged);
     if (_useSplash) {
       _initialize();
     } else {
       _initialized = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openPendingNotificationIfReady();
+      });
     }
+  }
+
+  void _handleAppStateChanged() {
+    _openPendingNotificationIfReady();
+  }
+
+  void _openPendingNotificationIfReady() {
+    if (!mounted || !_initialized) {
+      return;
+    }
+    if (_useAuthGate && _currentUser == null) {
+      return;
+    }
+    final reminderId = _appState.consumePendingNotificationReminderId();
+    if (reminderId == null || reminderId.isEmpty) {
+      return;
+    }
+    _push(
+      ReminderDetailScreen(
+        reminderId: reminderId,
+        appState: _appState,
+      ),
+    );
   }
 
   Future<void> _initialize() async {
@@ -124,6 +152,9 @@ class _AwarevaAppState extends State<AwarevaApp> {
         _currentUser = _authService.currentUser;
         _initialized = true;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openPendingNotificationIfReady();
+      });
     } catch (error) {
       debugPrint('AwarevaApp: startup failed: $error');
       if (!mounted) {
@@ -137,6 +168,7 @@ class _AwarevaAppState extends State<AwarevaApp> {
 
   @override
   void dispose() {
+    _appState.removeListener(_handleAppStateChanged);
     if (_ownsAppState) {
       _appState.dispose();
     }
