@@ -3,16 +3,20 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/reminder.dart';
+
 /// Data persisted by [LocalStorage] as a single JSON document.
 @immutable
 class StoredState {
   const StoredState({
     this.bookmarks = const <String>{},
     this.bestScores = const <String, int>{},
+    this.reminders = const <Reminder>[],
   });
 
   final Set<String> bookmarks;
   final Map<String, int> bestScores;
+  final List<Reminder> reminders;
 }
 
 /// Saves and loads AwareVA state as JSON in [SharedPreferences].
@@ -62,7 +66,26 @@ class LocalStorage {
         });
       }
 
-      return StoredState(bookmarks: bookmarks, bestScores: bestScores);
+      final reminders = <Reminder>[];
+      final rawReminders = decoded['reminders'];
+      if (rawReminders is List) {
+        for (final entry in rawReminders) {
+          if (entry is Map) {
+            final reminder = Reminder.fromJson(
+              Map<String, dynamic>.from(entry),
+            );
+            if (reminder.id.isNotEmpty && reminder.title.isNotEmpty) {
+              reminders.add(reminder);
+            }
+          }
+        }
+      }
+
+      return StoredState(
+        bookmarks: bookmarks,
+        bestScores: bestScores,
+        reminders: reminders,
+      );
     } catch (error, stackTrace) {
       debugPrint('LocalStorage: failed to load state: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -70,17 +93,19 @@ class LocalStorage {
     }
   }
 
-  /// Writes [bookmarks] and [bestScores] as JSON.
+  /// Writes [bookmarks], [bestScores], and [reminders] as JSON.
   ///
   /// Returns `true` on success and `false` when the write fails.
   Future<bool> save({
     required Set<String> bookmarks,
     required Map<String, int> bestScores,
+    List<Reminder> reminders = const <Reminder>[],
   }) async {
     try {
       final payload = jsonEncode({
         'bookmarks': bookmarks.toList()..sort(),
         'bestScores': bestScores,
+        'reminders': reminders.map((r) => r.toJson()).toList(),
       });
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(key, payload);

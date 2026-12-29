@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:awareva_app/app.dart';
+import 'package:awareva_app/screens/dashboard_screen.dart';
 import 'package:awareva_app/screens/login_screen.dart';
-import 'package:awareva_app/screens/topic_list_screen.dart';
 import 'package:awareva_app/services/auth_service.dart';
 
 class _InMemorySecureStore implements SecureSessionStore {
@@ -41,7 +41,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(TopicListScreen), findsNothing);
+      expect(find.byType(DashboardScreen), findsNothing);
 
       // Register a new user -> transitions to dashboard (TopicListScreen).
       await tester.tap(find.text('Create an account'));
@@ -69,7 +69,7 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, 'Create account'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(TopicListScreen), findsOneWidget);
+      expect(find.byType(DashboardScreen), findsOneWidget);
       expect(
         await secureStore.read(AppAuthService.sessionStorageKey),
         isNotNull,
@@ -89,7 +89,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Signed-in user lands directly on the dashboard.
-      expect(find.byType(TopicListScreen), findsOneWidget);
+      expect(find.byType(DashboardScreen), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
 
       // 3. Logout from dashboard -> clears session and returns to LoginScreen.
@@ -116,7 +116,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(TopicListScreen), findsNothing);
+      expect(find.byType(DashboardScreen), findsNothing);
     },
   );
 }

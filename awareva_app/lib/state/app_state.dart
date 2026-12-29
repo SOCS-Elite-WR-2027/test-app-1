@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/reminder.dart';
 import '../services/local_storage.dart';
 
 /// App-wide state for bookmarked topics and best quiz scores.
@@ -13,6 +14,7 @@ class AppState extends ChangeNotifier {
 
   final Set<String> _bookmarks = <String>{};
   final Map<String, int> _bestScores = <String, int>{};
+  final List<Reminder> _reminders = <Reminder>[];
 
   bool _loaded = false;
   bool _isLoading = false;
@@ -37,6 +39,19 @@ class AppState extends ChangeNotifier {
 
   /// Best score per topic id.
   Map<String, int> get bestScores => Map.unmodifiable(_bestScores);
+
+  /// All saved reminders.
+  List<Reminder> get reminders => List.unmodifiable(_reminders);
+
+  /// Reminders filtered by [status] at [referenceTime].
+  List<Reminder> remindersByStatus(
+    ReminderStatus status, {
+    DateTime? referenceTime,
+  }) {
+    return _reminders
+        .where((r) => r.statusAt(referenceTime) == status)
+        .toList(growable: false);
+  }
 
   /// Loads bookmarks and best scores from local storage.
   ///
@@ -63,6 +78,9 @@ class AppState extends ChangeNotifier {
       _bestScores
         ..clear()
         ..addAll(stored.bestScores);
+      _reminders
+        ..clear()
+        ..addAll(stored.reminders);
 
       _loaded = true;
     } catch (error) {
@@ -115,11 +133,42 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// Adds a new reminder and persists it locally.
+  Future<void> addReminder(Reminder reminder) async {
+    _reminders.insert(0, reminder);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Toggles completion state for the reminder with [reminderId].
+  Future<void> toggleReminderCompleted(String reminderId) async {
+    final index = _reminders.indexWhere((r) => r.id == reminderId);
+    if (index == -1) {
+      return;
+    }
+    final current = _reminders[index];
+    _reminders[index] = current.copyWith(isCompleted: !current.isCompleted);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Deletes the reminder with [reminderId] and persists the change.
+  Future<void> deleteReminder(String reminderId) async {
+    final before = _reminders.length;
+    _reminders.removeWhere((r) => r.id == reminderId);
+    if (_reminders.length == before) {
+      return;
+    }
+    notifyListeners();
+    await _persist();
+  }
+
   /// Writes the current state to local storage, recording any failure.
   Future<void> _persist() async {
     final ok = await _storage.save(
       bookmarks: _bookmarks,
       bestScores: _bestScores,
+      reminders: _reminders,
     );
     final message = ok ? null : 'Could not save your progress locally.';
     if (message != _lastSaveError) {

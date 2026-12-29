@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'data/sample_questions.dart';
 import 'data/sample_topics.dart';
 import 'models/topic.dart';
+import 'screens/dashboard_screen.dart';
 import 'screens/forgot_password_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/quick_reference_screen.dart';
@@ -257,11 +258,11 @@ class _AwarevaAppState extends State<AwarevaApp> {
     }
 
     if (_currentUser != null) {
-      return TopicListScreen(
+      return DashboardScreen(
         key: const ValueKey('dashboard-screen'),
-        topics: sampleTopics,
         appState: _appState,
-        onTopicTap: _openTopicDetail,
+        user: _currentUser,
+        onExploreTopics: _openTopicList,
         onLogout: _signOut,
       );
     }
