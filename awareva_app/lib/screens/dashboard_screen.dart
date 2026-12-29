@@ -9,6 +9,7 @@ import '../theme/design_tokens.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_state_view.dart';
+import '../widgets/reminder_analytics_card.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 import 'calendar_screen.dart';
@@ -342,6 +343,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
+                  const SizedBox(height: AppSpacing.md),
+                  ReminderAnalyticsCard(
+                    reminders: all,
+                    referenceTime: now,
+                  ),
                 ],
               ),
             );
@@ -533,8 +539,12 @@ class _SummaryGrid extends StatelessWidget {
       itemBuilder: (context, index) {
         final item = items[index];
         final isSelected = selectedStatus == item.status;
-        return AppCard(
-          onTap: () => onSelectStatus(item.status),
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          label: '${item.status.label} reminders: ${item.count}',
+          child: AppCard(
+            onTap: () => onSelectStatus(item.status),
           padding: const EdgeInsets.all(AppSpacing.md),
           borderColor: isSelected ? item.color : null,
           backgroundColor:
@@ -562,6 +572,7 @@ class _SummaryGrid extends StatelessWidget {
               ),
             ],
           ),
+        ),
         );
       },
     );
