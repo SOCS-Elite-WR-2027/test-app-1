@@ -1,23 +1,27 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/local_storage.dart';
 
 /// App-wide state for bookmarked topics and best quiz scores.
 ///
-/// Persists changes locally with [SharedPreferences] so everything works
+/// Persists changes locally as JSON with [LocalStorage] so everything works
 /// offline.
 class AppState extends ChangeNotifier {
-  static const String _bookmarksKey = 'awareva.bookmarks';
-  static const String _bestScoresKey = 'awareva.bestScores';
+  AppState({LocalStorage? storage}) : _storage = storage ?? const LocalStorage();
+
+  final LocalStorage _storage;
 
   final Set<String> _bookmarks = <String>{};
   final Map<String, int> _bestScores = <String, int>{};
 
   bool _loaded = false;
+  String? _lastSaveError;
 
   /// Whether persisted data has been loaded from disk.
   bool get isLoaded => _loaded;
+
+  /// A message describing the last failed save, or `null` when saves succeed.
+  String? get lastSaveError => _lastSaveError;
 
   /// Ids of all bookmarked topics.
   Set<String> get bookmarks => Set.unmodifiable(_bookmarks);
@@ -26,25 +30,17 @@ class AppState extends ChangeNotifier {
   Map<String, int> get bestScores => Map.unmodifiable(_bestScores);
 
   /// Loads bookmarks and best scores from local storage.
+  ///
+  /// Never throws: corrupt or unreadable data falls back to empty state.
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final stored = await _storage.load();
 
     _bookmarks
       ..clear()
-      ..addAll(prefs.getStringList(_bookmarksKey) ?? const <String>[]);
-
-    _bestScores.clear();
-    final rawScores = prefs.getString(_bestScoresKey);
-    if (rawScores != null && rawScores.isNotEmpty) {
-      final decoded = jsonDecode(rawScores);
-      if (decoded is Map<String, dynamic>) {
-        decoded.forEach((topicId, score) {
-          if (score is num) {
-            _bestScores[topicId] = score.toInt();
-          }
-        });
-      }
-    }
+      ..addAll(stored.bookmarks);
+    _bestScores
+      ..clear()
+      ..addAll(stored.bestScores);
 
     _loaded = true;
     notifyListeners();
@@ -59,9 +55,7 @@ class AppState extends ChangeNotifier {
       _bookmarks.add(topicId);
     }
     notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_bookmarksKey, _bookmarks.toList()..sort());
+    await _persist();
   }
 
   /// Best score for [topicId], or 0 if the quiz has not been attempted.
@@ -78,9 +72,20 @@ class AppState extends ChangeNotifier {
 
     _bestScores[topicId] = score;
     notifyListeners();
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_bestScoresKey, jsonEncode(_bestScores));
+    await _persist();
     return true;
+  }
+
+  /// Writes the current state to local storage, recording any failure.
+  Future<void> _persist() async {
+    final ok = await _storage.save(
+      bookmarks: _bookmarks,
+      bestScores: _bestScores,
+    );
+    final message = ok ? null : 'Could not save your progress locally.';
+    if (message != _lastSaveError) {
+      _lastSaveError = message;
+      notifyListeners();
+    }
   }
 }
