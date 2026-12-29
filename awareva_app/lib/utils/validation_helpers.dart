@@ -82,6 +82,32 @@ abstract final class ValidationHelpers {
     return null;
   }
 
+  /// Validates a password (at least 8 characters, with a letter and a number).
+  static String? validatePassword(String? value) {
+    final raw = value ?? '';
+    if (raw.isEmpty) {
+      return 'Password is required.';
+    }
+    if (raw.length < 8) {
+      return 'Password must be at least 8 characters.';
+    }
+    if (!RegExp(r'[A-Za-z]').hasMatch(raw) || !RegExp(r'[0-9]').hasMatch(raw)) {
+      return 'Password must include at least one letter and one number.';
+    }
+    return null;
+  }
+
+  /// Validates that [value] matches [password].
+  static String? validateConfirmPassword(String? value, String password) {
+    if (value == null || value.isEmpty) {
+      return 'Please confirm your password.';
+    }
+    if (value != password) {
+      return 'Passwords do not match.';
+    }
+    return null;
+  }
+
   /// Validates that a quiz answer has been selected.
   static String? validateQuizAnswer(int? selectedIndex) {
     if (selectedIndex == null) {

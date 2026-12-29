@@ -3,12 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'data/sample_questions.dart';
 import 'data/sample_topics.dart';
 import 'models/topic.dart';
+import 'screens/login_screen.dart';
 import 'screens/quick_reference_screen.dart';
 import 'screens/quiz_screen.dart';
+import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/topic_detail_screen.dart';
 import 'screens/topic_list_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'services/auth_service.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
@@ -21,6 +24,7 @@ class AwarevaApp extends StatefulWidget {
   const AwarevaApp({
     super.key,
     this.appState,
+    this.authService,
     this.showSplash,
     this.minSplashDuration = const Duration(milliseconds: 500),
     this.onInitialize,
@@ -29,6 +33,9 @@ class AwarevaApp extends StatefulWidget {
   /// Optional state instance, useful for tests. When omitted the app creates
   /// and loads its own.
   final AppState? appState;
+
+  /// Optional auth service, useful for tests.
+  final AuthService? authService;
 
   /// Whether to show the branded splash screen on startup. Defaults to `true`
   /// when [appState] is omitted and `false` when an injected [appState] is
@@ -49,17 +56,21 @@ class _AwarevaAppState extends State<AwarevaApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   late final AppState _appState;
+  late final AuthService _authService;
   late final bool _ownsAppState;
   late final bool _useSplash;
 
   bool _initialized = false;
   String? _startupError;
+  AuthUser? _currentUser;
 
   @override
   void initState() {
     super.initState();
     _ownsAppState = widget.appState == null;
     _appState = widget.appState ?? AppState();
+    _authService = widget.authService ?? AppAuthService();
+    _currentUser = _authService.currentUser;
     _useSplash = widget.showSplash ?? _ownsAppState;
 
     if (_useSplash) {
@@ -79,9 +90,12 @@ class _AwarevaAppState extends State<AwarevaApp> {
       await Future.wait<void>([
         if (widget.minSplashDuration > Duration.zero)
           Future<void>.delayed(widget.minSplashDuration),
-        widget.onInitialize != null
-            ? widget.onInitialize!(_appState)
-            : _appState.load(),
+        if (widget.onInitialize != null)
+          widget.onInitialize!(_appState)
+        else ...[
+          _appState.load(),
+          _authService.initialize(),
+        ],
       ]);
 
       if (!mounted) {
@@ -96,6 +110,7 @@ class _AwarevaAppState extends State<AwarevaApp> {
       }
 
       setState(() {
+        _currentUser = _authService.currentUser;
         _initialized = true;
       });
     } catch (error) {
@@ -166,6 +181,39 @@ class _AwarevaAppState extends State<AwarevaApp> {
     _push(QuickReferenceScreen(topic: topic));
   }
 
+  void _openLogin() {
+    _push(
+      LoginScreen(
+        authService: _authService,
+        onSuccess: (user) {
+          setState(() => _currentUser = user);
+          _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+        },
+        onCreateAccount: _openRegister,
+      ),
+    );
+  }
+
+  void _openRegister() {
+    _push(
+      RegisterScreen(
+        authService: _authService,
+        onSuccess: (user) {
+          setState(() => _currentUser = user);
+          _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+        },
+        onSignIn: () => _navigatorKey.currentState?.pop(),
+      ),
+    );
+  }
+
+  Future<void> _signOut() async {
+    await _authService.signOut();
+    if (mounted) {
+      setState(() => _currentUser = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -181,6 +229,9 @@ class _AwarevaAppState extends State<AwarevaApp> {
             ? WelcomeScreen(
                 key: const ValueKey('welcome-screen'),
                 onExplore: _openTopicList,
+                onSignIn: _openLogin,
+                onSignOut: _signOut,
+                currentUser: _currentUser,
               )
             : SplashScreen(
                 key: const ValueKey('splash-screen'),
