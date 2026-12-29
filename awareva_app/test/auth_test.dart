@@ -228,6 +228,7 @@ void main() {
       AwarevaApp(
         appState: AppState(),
         authService: AppAuthService(),
+        useAuthGate: false,
       ),
     );
 

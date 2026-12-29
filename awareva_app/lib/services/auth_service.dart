@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Authenticated user profile exposed to the UI.
@@ -19,6 +22,20 @@ class AuthUser {
   final String email;
   final String? displayName;
   final bool isFirebaseBacked;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'uid': uid,
+        'email': email,
+        'displayName': displayName,
+        'isFirebaseBacked': isFirebaseBacked,
+      };
+
+  factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
+        uid: json['uid'] as String? ?? '',
+        email: json['email'] as String? ?? '',
+        displayName: json['displayName'] as String?,
+        isFirebaseBacked: json['isFirebaseBacked'] as bool? ?? false,
+      );
 }
 
 /// User-facing authentication error.
@@ -31,13 +48,81 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
+/// Encrypted key-value store for persisting the authenticated session.
+abstract class SecureSessionStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+/// Uses [FlutterSecureStorage] on device (Android Keystore / iOS Keychain) and
+/// falls back to [SharedPreferences] when platform channels are unavailable
+/// (e.g. in widget tests).
+class PlatformSecureSessionStore implements SecureSessionStore {
+  PlatformSecureSessionStore({FlutterSecureStorage? secureStorage})
+      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _secureStorage;
+
+  bool get _isTestBinding => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('TestWidgetsFlutterBinding');
+
+  @override
+  Future<String?> read(String key) async {
+    if (!_isTestBinding) {
+      try {
+        return await _secureStorage.read(key: key);
+      } on MissingPluginException {
+        // Fall through to SharedPreferences.
+      } on PlatformException catch (e) {
+        debugPrint('SecureSessionStore: read fallback ($e)');
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(key);
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (!_isTestBinding) {
+      try {
+        await _secureStorage.write(key: key, value: value);
+        return;
+      } on MissingPluginException {
+        // Fall through to SharedPreferences.
+      } on PlatformException catch (e) {
+        debugPrint('SecureSessionStore: write fallback ($e)');
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, value);
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    if (!_isTestBinding) {
+      try {
+        await _secureStorage.delete(key: key);
+        return;
+      } on MissingPluginException {
+        // Fall through to SharedPreferences.
+      } on PlatformException catch (e) {
+        debugPrint('SecureSessionStore: delete fallback ($e)');
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(key);
+  }
+}
+
 /// Authentication service contract supporting Firebase Auth when configured
-/// and local offline fallback otherwise.
+/// and encrypted session persistence across restarts.
 abstract class AuthService {
   bool get isFirebaseConfigured;
   AuthUser? get currentUser;
 
-  /// Initializes Firebase if configured; never throws when unconfigured.
+  /// Initializes Firebase (if configured) and restores any persisted session.
   Future<void> initialize();
 
   Future<AuthUser> signIn({
@@ -54,11 +139,17 @@ abstract class AuthService {
   Future<void> signOut();
 }
 
-/// Default [AuthService] that connects to [FirebaseAuth] when Firebase is
-/// configured, and falls back to local [SharedPreferences] storage otherwise.
+/// Default [AuthService] that connects to [FirebaseAuth] when configured,
+/// persists the active session in [SecureSessionStore], and supports offline
+/// accounts when Firebase is not configured.
 class AppAuthService implements AuthService {
+  AppAuthService({SecureSessionStore? sessionStore})
+      : _sessionStore = sessionStore ?? PlatformSecureSessionStore();
+
   static const String _localUsersKey = 'awareva.auth.users.v1';
-  static const String _localSessionKey = 'awareva.auth.session.v1';
+  static const String sessionStorageKey = 'awareva.auth.session.v1';
+
+  final SecureSessionStore _sessionStore;
 
   bool _firebaseConfigured = false;
   AuthUser? _currentUser;
@@ -69,57 +160,71 @@ class AppAuthService implements AuthService {
   @override
   AuthUser? get currentUser => _currentUser;
 
+  bool get _isTestBinding => WidgetsBinding.instance.runtimeType
+      .toString()
+      .contains('TestWidgetsFlutterBinding');
+
   @override
   Future<void> initialize() async {
-    final isTestBinding = WidgetsBinding.instance.runtimeType
-        .toString()
-        .contains('TestWidgetsFlutterBinding');
-    if (!isTestBinding) {
+    if (!_isTestBinding) {
       try {
         if (Firebase.apps.isEmpty) {
           await Firebase.initializeApp();
         }
         _firebaseConfigured = Firebase.apps.isNotEmpty;
         if (_firebaseConfigured) {
-          final fbUser = FirebaseAuth.instance.currentUser;
+          var fbUser = FirebaseAuth.instance.currentUser;
+          fbUser ??= await FirebaseAuth.instance
+              .authStateChanges()
+              .first
+              .timeout(const Duration(seconds: 2), onTimeout: () => null);
           if (fbUser != null) {
-            _currentUser = AuthUser(
+            final user = AuthUser(
               uid: fbUser.uid,
               email: fbUser.email ?? '',
               displayName: fbUser.displayName,
               isFirebaseBacked: true,
             );
+            _currentUser = user;
+            await _persistSession(user);
+            return;
           }
+          await _clearPersistedSession();
+          _currentUser = null;
           return;
         }
       } catch (error) {
         _firebaseConfigured = false;
         debugPrint(
-          'AppAuthService: Firebase not configured ($error). Using offline auth.',
+          'AppAuthService: Firebase not configured ($error). Using secure local session.',
         );
       }
     }
 
-    await _restoreLocalSession();
+    await _restorePersistedSession();
   }
 
-  Future<void> _restoreLocalSession() async {
+  Future<void> _restorePersistedSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_localSessionKey);
+      final raw = await _sessionStore.read(sessionStorageKey);
       if (raw == null || raw.isEmpty) {
+        _currentUser = null;
         return;
       }
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      _currentUser = AuthUser(
-        uid: data['uid'] as String? ?? 'local',
-        email: data['email'] as String? ?? '',
-        displayName: data['displayName'] as String?,
-        isFirebaseBacked: false,
-      );
+      final user = AuthUser.fromJson(data);
+      _currentUser = user.email.isEmpty ? null : user;
     } catch (_) {
       _currentUser = null;
     }
+  }
+
+  Future<void> _persistSession(AuthUser user) async {
+    await _sessionStore.write(sessionStorageKey, jsonEncode(user.toJson()));
+  }
+
+  Future<void> _clearPersistedSession() async {
+    await _sessionStore.delete(sessionStorageKey);
   }
 
   @override
@@ -140,13 +245,15 @@ class AppAuthService implements AuthService {
         if (fbUser == null) {
           throw const AuthException('Sign-in failed. Please try again.');
         }
-        _currentUser = AuthUser(
+        final user = AuthUser(
           uid: fbUser.uid,
           email: fbUser.email ?? normalizedEmail,
           displayName: fbUser.displayName,
           isFirebaseBacked: true,
         );
-        return _currentUser!;
+        await _persistSession(user);
+        _currentUser = user;
+        return user;
       } on FirebaseAuthException catch (e) {
         throw AuthException(_mapFirebaseError(e));
       }
@@ -170,7 +277,7 @@ class AppAuthService implements AuthService {
       displayName: record['displayName'] as String?,
       isFirebaseBacked: false,
     );
-    await _saveLocalSession(prefs, user);
+    await _persistSession(user);
     _currentUser = user;
     return user;
   }
@@ -198,13 +305,15 @@ class AppAuthService implements AuthService {
         if (trimmedName.isNotEmpty) {
           await fbUser.updateDisplayName(trimmedName);
         }
-        _currentUser = AuthUser(
+        final user = AuthUser(
           uid: fbUser.uid,
           email: fbUser.email ?? normalizedEmail,
           displayName: trimmedName.isEmpty ? null : trimmedName,
           isFirebaseBacked: true,
         );
-        return _currentUser!;
+        await _persistSession(user);
+        _currentUser = user;
+        return user;
       } on FirebaseAuthException catch (e) {
         throw AuthException(_mapFirebaseError(e));
       }
@@ -230,7 +339,7 @@ class AppAuthService implements AuthService {
       displayName: trimmedName.isEmpty ? null : trimmedName,
       isFirebaseBacked: false,
     );
-    await _saveLocalSession(prefs, user);
+    await _persistSession(user);
     _currentUser = user;
     return user;
   }
@@ -239,10 +348,8 @@ class AppAuthService implements AuthService {
   Future<void> signOut() async {
     if (_firebaseConfigured) {
       await FirebaseAuth.instance.signOut();
-    } else {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_localSessionKey);
     }
+    await _clearPersistedSession();
     _currentUser = null;
   }
 
@@ -259,17 +366,6 @@ class AppAuthService implements AuthService {
     } catch (_) {
       return <String, Map<String, dynamic>>{};
     }
-  }
-
-  Future<void> _saveLocalSession(SharedPreferences prefs, AuthUser user) async {
-    await prefs.setString(
-      _localSessionKey,
-      jsonEncode(<String, dynamic>{
-        'uid': user.uid,
-        'email': user.email,
-        'displayName': user.displayName,
-      }),
-    );
   }
 
   String _mapFirebaseError(FirebaseAuthException error) {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:awareva_app/app.dart';
+import 'package:awareva_app/screens/login_screen.dart';
 import 'package:awareva_app/screens/splash_screen.dart';
 import 'package:awareva_app/screens/welcome_screen.dart';
 import 'package:awareva_app/state/app_state.dart';
@@ -23,6 +24,7 @@ void main() {
       AwarevaApp(
         appState: AppState(),
         showSplash: true,
+        useAuthGate: false,
         minSplashDuration: const Duration(milliseconds: 50),
         onInitialize: (_) => initCompleter.future,
       ),
@@ -54,6 +56,7 @@ void main() {
       AwarevaApp(
         appState: AppState(),
         showSplash: true,
+        useAuthGate: false,
         minSplashDuration: Duration.zero,
         onInitialize: (_) async {
           attempts++;
@@ -91,7 +94,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
 
     // Simulate app teardown and relaunch.
     await tester.pumpWidget(const SizedBox.shrink());
@@ -104,6 +107,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(WelcomeScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 }

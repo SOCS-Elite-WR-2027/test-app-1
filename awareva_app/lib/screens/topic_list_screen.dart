@@ -20,6 +20,7 @@ class TopicListScreen extends StatefulWidget {
     required this.appState,
     this.onTopicTap,
     this.onBookmarksTap,
+    this.onLogout,
     this.isLoading = false,
     this.errorMessage,
     this.onRetry,
@@ -29,6 +30,7 @@ class TopicListScreen extends StatefulWidget {
   final AppState appState;
   final ValueChanged<Topic>? onTopicTap;
   final VoidCallback? onBookmarksTap;
+  final VoidCallback? onLogout;
   final bool isLoading;
   final String? errorMessage;
   final VoidCallback? onRetry;
@@ -142,6 +144,12 @@ class _TopicListScreenState extends State<TopicListScreen> {
             onPressed: widget.onBookmarksTap,
             icon: const Icon(Icons.bookmarks_outlined),
           ),
+          if (widget.onLogout != null)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: widget.onLogout,
+              icon: const Icon(Icons.logout),
+            ),
         ],
       ),
       body: SafeArea(

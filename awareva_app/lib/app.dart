@@ -26,6 +26,7 @@ class AwarevaApp extends StatefulWidget {
     this.appState,
     this.authService,
     this.showSplash,
+    this.useAuthGate,
     this.minSplashDuration = const Duration(milliseconds: 500),
     this.onInitialize,
   });
@@ -41,6 +42,11 @@ class AwarevaApp extends StatefulWidget {
   /// when [appState] is omitted and `false` when an injected [appState] is
   /// provided.
   final bool? showSplash;
+
+  /// Whether launch routes to the dashboard (signed in) or login (signed out).
+  /// Defaults to `true` when [appState] is omitted or [authService] is
+  /// provided.
+  final bool? useAuthGate;
 
   /// Minimum time the branded splash remains visible during cold start.
   final Duration minSplashDuration;
@@ -59,6 +65,7 @@ class _AwarevaAppState extends State<AwarevaApp> {
   late final AuthService _authService;
   late final bool _ownsAppState;
   late final bool _useSplash;
+  late final bool _useAuthGate;
 
   bool _initialized = false;
   String? _startupError;
@@ -72,6 +79,8 @@ class _AwarevaAppState extends State<AwarevaApp> {
     _authService = widget.authService ?? AppAuthService();
     _currentUser = _authService.currentUser;
     _useSplash = widget.showSplash ?? _ownsAppState;
+    _useAuthGate =
+        widget.useAuthGate ?? (_ownsAppState || widget.authService != null);
 
     if (_useSplash) {
       _initialize();
@@ -209,9 +218,50 @@ class _AwarevaAppState extends State<AwarevaApp> {
 
   Future<void> _signOut() async {
     await _authService.signOut();
-    if (mounted) {
-      setState(() => _currentUser = null);
+    if (!mounted) {
+      return;
     }
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() => _currentUser = null);
+  }
+
+  Widget _buildHome() {
+    if (!_initialized) {
+      return SplashScreen(
+        key: const ValueKey('splash-screen'),
+        errorMessage: _startupError,
+        onRetry: _startupError == null ? null : _initialize,
+      );
+    }
+
+    if (!_useAuthGate) {
+      return WelcomeScreen(
+        key: const ValueKey('welcome-screen'),
+        onExplore: _openTopicList,
+        onSignIn: _openLogin,
+        onSignOut: _signOut,
+        currentUser: _currentUser,
+      );
+    }
+
+    if (_currentUser != null) {
+      return TopicListScreen(
+        key: const ValueKey('dashboard-screen'),
+        topics: sampleTopics,
+        appState: _appState,
+        onTopicTap: _openTopicDetail,
+        onLogout: _signOut,
+      );
+    }
+
+    return LoginScreen(
+      key: const ValueKey('login-screen'),
+      authService: _authService,
+      onSuccess: (user) {
+        setState(() => _currentUser = user);
+      },
+      onCreateAccount: _openRegister,
+    );
   }
 
   @override
@@ -225,19 +275,7 @@ class _AwarevaAppState extends State<AwarevaApp> {
       themeMode: ThemeMode.system,
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
-        child: _initialized
-            ? WelcomeScreen(
-                key: const ValueKey('welcome-screen'),
-                onExplore: _openTopicList,
-                onSignIn: _openLogin,
-                onSignOut: _signOut,
-                currentUser: _currentUser,
-              )
-            : SplashScreen(
-                key: const ValueKey('splash-screen'),
-                errorMessage: _startupError,
-                onRetry: _startupError == null ? null : _initialize,
-              ),
+        child: _buildHome(),
       ),
     );
   }
