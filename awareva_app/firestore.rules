@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reminders/{reminderId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner() {
+        return isSignedIn() && resource.data.ownerId == request.auth.uid;
+      }
+
+      function isCollaborator() {
+        return isSignedIn() &&
+          request.auth.token.email in resource.data.sharedWithEmails;
+      }
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+
+      allow read: if isOwner() || isCollaborator();
+
+      allow update: if isOwner()
+        || (isCollaborator()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['isCompleted']));
+
+      allow delete: if isOwner();
+    }
+  }
+}

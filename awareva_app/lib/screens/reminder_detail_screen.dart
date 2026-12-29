@@ -1,26 +1,34 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/reminder.dart';
+import '../services/auth_service.dart';
+import '../services/sharing_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
+import '../utils/validation_helpers.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_text_input.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 import 'reminder_form_sheet.dart';
 
-/// Detail view for inspecting, completing, editing, or deleting a [Reminder].
+/// Detail view for inspecting, completing, editing, sharing, or deleting a [Reminder].
 class ReminderDetailScreen extends StatelessWidget {
-  const ReminderDetailScreen({
+  ReminderDetailScreen({
     super.key,
     required this.reminderId,
     required this.appState,
+    this.currentUser,
+    SharingService? sharingService,
     this.referenceTime,
-  });
+  }) : _sharingService = sharingService ?? AppSharingService();
 
   final String reminderId;
   final AppState appState;
+  final AuthUser? currentUser;
+  final SharingService _sharingService;
   final DateTime? referenceTime;
 
   Color _statusColor(ReminderStatus status) {
@@ -64,6 +72,23 @@ class ReminderDetailScreen extends StatelessWidget {
     );
     if (updated != null) {
       await appState.updateReminder(updated);
+    }
+  }
+
+  Future<void> _inviteCollaborator(
+    BuildContext context,
+    Reminder current,
+  ) async {
+    final invited = await showDialog<Reminder>(
+      context: context,
+      builder: (_) => _ShareReminderDialog(
+        reminder: current,
+        currentUser: currentUser,
+        sharingService: _sharingService,
+      ),
+    );
+    if (invited != null) {
+      await appState.updateReminder(invited);
     }
   }
 
@@ -115,6 +140,18 @@ class ReminderDetailScreen extends StatelessWidget {
         }
 
         final reminder = match.first;
+        if (currentUser != null &&
+            !_sharingService.canView(reminder, currentUser)) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Reminder')),
+            body: const Center(
+              child: Text('You do not have access to this reminder.'),
+            ),
+          );
+        }
+
+        final canManage = currentUser == null ||
+            _sharingService.canManageSharing(reminder, currentUser);
         final status = reminder.statusAt(referenceTime);
         final width = MediaQuery.sizeOf(context).width;
 
@@ -135,16 +172,23 @@ class ReminderDetailScreen extends StatelessWidget {
             ),
             title: const Text('Reminder Details'),
             actions: [
-              IconButton(
-                tooltip: 'Edit reminder',
-                onPressed: () => _editReminder(context, reminder),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: 'Delete reminder',
-                onPressed: () => _confirmDelete(context, reminder),
-                icon: const Icon(Icons.delete_outline),
-              ),
+              if (canManage) ...[
+                IconButton(
+                  tooltip: 'Share reminder',
+                  onPressed: () => _inviteCollaborator(context, reminder),
+                  icon: const Icon(Icons.person_add_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Edit reminder',
+                  onPressed: () => _editReminder(context, reminder),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Delete reminder',
+                  onPressed: () => _confirmDelete(context, reminder),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
             ],
           ),
           body: SafeArea(
@@ -256,51 +300,161 @@ class ReminderDetailScreen extends StatelessWidget {
                     onPressed: () =>
                         appState.toggleReminderCompleted(reminder.id),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: 'Edit reminder',
-                    icon: Icons.edit_outlined,
-                    variant: AppButtonVariant.outline,
-                    expanded: true,
-                    onPressed: () => _editReminder(context, reminder),
-                  ),
-                  if (reminder.isRecurring && !reminder.isCompleted) ...[
+                  if (canManage) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
-                      label: reminder.isPaused ? 'Resume repeat' : 'Pause repeat',
-                      icon: reminder.isPaused
-                          ? Icons.play_arrow_outlined
-                          : Icons.pause_circle_outline,
+                      label: 'Share reminder',
+                      icon: Icons.person_add_outlined,
                       variant: AppButtonVariant.outline,
                       expanded: true,
-                      onPressed: () => appState.setReminderPaused(
-                        reminder.id,
-                        !reminder.isPaused,
-                      ),
+                      onPressed: () => _inviteCollaborator(context, reminder),
                     ),
                     const SizedBox(height: AppSpacing.md),
                     AppButton(
-                      label: 'Cancel repeat',
-                      icon: Icons.repeat_one_outlined,
+                      label: 'Edit reminder',
+                      icon: Icons.edit_outlined,
                       variant: AppButtonVariant.outline,
                       expanded: true,
-                      onPressed: () => appState.cancelReminderRepeat(reminder.id),
+                      onPressed: () => _editReminder(context, reminder),
+                    ),
+                    if (reminder.isRecurring && !reminder.isCompleted) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        label: reminder.isPaused ? 'Resume repeat' : 'Pause repeat',
+                        icon: reminder.isPaused
+                            ? Icons.play_arrow_outlined
+                            : Icons.pause_circle_outline,
+                        variant: AppButtonVariant.outline,
+                        expanded: true,
+                        onPressed: () => appState.setReminderPaused(
+                          reminder.id,
+                          !reminder.isPaused,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        label: 'Cancel repeat',
+                        icon: Icons.repeat_one_outlined,
+                        variant: AppButtonVariant.outline,
+                        expanded: true,
+                        onPressed: () => appState.cancelReminderRepeat(reminder.id),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      label: 'Delete reminder',
+                      icon: Icons.delete_outline,
+                      variant: AppButtonVariant.danger,
+                      expanded: true,
+                      onPressed: () => _confirmDelete(context, reminder),
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: 'Delete reminder',
-                    icon: Icons.delete_outline,
-                    variant: AppButtonVariant.danger,
-                    expanded: true,
-                    onPressed: () => _confirmDelete(context, reminder),
-                  ),
                 ],
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _ShareReminderDialog extends StatefulWidget {
+  const _ShareReminderDialog({
+    required this.reminder,
+    required this.currentUser,
+    required this.sharingService,
+  });
+
+  final Reminder reminder;
+  final AuthUser? currentUser;
+  final SharingService sharingService;
+
+  @override
+  State<_ShareReminderDialog> createState() => _ShareReminderDialogState();
+}
+
+class _ShareReminderDialogState extends State<_ShareReminderDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _emailController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _invite() async {
+    if (_submitting || !_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final updated = await widget.sharingService.inviteUser(
+        reminder: widget.reminder,
+        inviteeEmail: _emailController.text,
+        actor: widget.currentUser,
+      );
+      if (mounted) {
+        Navigator.of(context).pop(updated);
+      }
+    } on SharingException catch (e) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = e.message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Share reminder'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTextInput(
+              controller: _emailController,
+              label: 'Registered user email',
+              hint: 'friend@example.com',
+              prefixIcon: Icons.email_outlined,
+              keyboardType: TextInputType.emailAddress,
+              enabled: !_submitting,
+              validator: (v) =>
+                  ValidationHelpers.validateEmail(v, required: true),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: _submitting ? null : _invite,
+          child: const Text('Invite'),
+        ),
+      ],
     );
   }
 }

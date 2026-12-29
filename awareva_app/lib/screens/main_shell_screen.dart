@@ -81,6 +81,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ),
             _SharedTab(
               appState: widget.appState,
+              user: widget.user,
               onExploreTopics: widget.onExploreTopics,
             ),
             _ProfileTab(
@@ -573,29 +574,93 @@ class _RemindersTabState extends State<_RemindersTab> {
 class _SharedTab extends StatelessWidget {
   const _SharedTab({
     required this.appState,
+    this.user,
     this.onExploreTopics,
   });
 
   final AppState appState;
+  final AuthUser? user;
   final VoidCallback? onExploreTopics;
 
   @override
   Widget build(BuildContext context) {
+    final gutter = ResponsiveContainer.horizontalPaddingFor(
+      MediaQuery.sizeOf(context).width,
+    );
+
     return Scaffold(
       appBar: _brandedAppBar('Shared'),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: appState,
           builder: (context, _) {
-            final bookmarkCount = appState.bookmarks.length;
-            return AppEmptyState(
-              icon: Icons.group_outlined,
-              title: 'Shared reminders & topics',
-              message: bookmarkCount == 0
-                  ? 'Bookmark topics or share location reminders with family and teammates.'
-                  : 'You have $bookmarkCount bookmarked awareness topics ready to review.',
-              actionLabel: onExploreTopics != null ? 'Explore Topics' : null,
-              onAction: onExploreTopics,
+            final shared = appState.reminders
+                .where((r) => r.sharedWithEmails.isNotEmpty)
+                .toList(growable: false);
+
+            if (shared.isEmpty) {
+              return AppEmptyState(
+                icon: Icons.group_outlined,
+                title: 'Shared reminders & topics',
+                message:
+                    'Invite another registered user from any reminder detail screen to collaborate.',
+                actionLabel: onExploreTopics != null ? 'Explore Topics' : null,
+                onAction: onExploreTopics,
+              );
+            }
+
+            return ResponsiveContainer(
+              maxWidth: AppBreakpoints.maxGridWidth,
+              padding: EdgeInsets.zero,
+              child: ListView.separated(
+                padding: EdgeInsets.fromLTRB(
+                  gutter,
+                  AppSpacing.lg,
+                  gutter,
+                  AppSpacing.xxl,
+                ),
+                itemCount: shared.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: AppSpacing.md),
+                itemBuilder: (context, index) {
+                  final r = shared[index];
+                  return AppCard(
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReminderDetailScreen(
+                          reminderId: r.id,
+                          appState: appState,
+                          currentUser: user,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.group_outlined,
+                          color: AppColors.brandPrimary,
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                r.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                'Shared with ${r.sharedWithEmails.join(', ')}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             );
           },
         ),

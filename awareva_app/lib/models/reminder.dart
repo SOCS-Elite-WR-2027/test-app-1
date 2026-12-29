@@ -101,6 +101,9 @@ class Reminder {
     this.recurrence = RecurrenceRule.oneTime,
     this.customIntervalDays = 1,
     this.isPaused = false,
+    this.ownerId = '',
+    this.ownerEmail = '',
+    this.sharedWithEmails = const <String>[],
     this.dueAt,
     this.isCompleted = false,
     required this.createdAt,
@@ -120,6 +123,9 @@ class Reminder {
   final RecurrenceRule recurrence;
   final int customIntervalDays;
   final bool isPaused;
+  final String ownerId;
+  final String ownerEmail;
+  final List<String> sharedWithEmails;
   final DateTime? dueAt;
   final bool isCompleted;
   final DateTime createdAt;
@@ -241,6 +247,9 @@ class Reminder {
     RecurrenceRule? recurrence,
     int? customIntervalDays,
     bool? isPaused,
+    String? ownerId,
+    String? ownerEmail,
+    List<String>? sharedWithEmails,
     DateTime? dueAt,
     bool clearDueAt = false,
     bool? isCompleted,
@@ -261,6 +270,9 @@ class Reminder {
       recurrence: recurrence ?? this.recurrence,
       customIntervalDays: customIntervalDays ?? this.customIntervalDays,
       isPaused: isPaused ?? this.isPaused,
+      ownerId: ownerId ?? this.ownerId,
+      ownerEmail: ownerEmail ?? this.ownerEmail,
+      sharedWithEmails: sharedWithEmails ?? this.sharedWithEmails,
       dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
       isCompleted: isCompleted ?? this.isCompleted,
       createdAt: createdAt ?? this.createdAt,
@@ -294,6 +306,11 @@ class Reminder {
       ),
       customIntervalDays: (json['customIntervalDays'] as num?)?.toInt() ?? 1,
       isPaused: json['isPaused'] as bool? ?? false,
+      ownerId: json['ownerId'] as String? ?? '',
+      ownerEmail: json['ownerEmail'] as String? ?? '',
+      sharedWithEmails: List<String>.from(
+        json['sharedWithEmails'] as List? ?? const <String>[],
+      ),
       dueAt: dueRaw != null ? DateTime.tryParse(dueRaw) : null,
       isCompleted: json['isCompleted'] as bool? ?? false,
       createdAt: (createdRaw != null ? DateTime.tryParse(createdRaw) : null) ??
@@ -316,6 +333,9 @@ class Reminder {
         'recurrence': recurrence.name,
         'customIntervalDays': customIntervalDays,
         'isPaused': isPaused,
+        'ownerId': ownerId,
+        'ownerEmail': ownerEmail,
+        'sharedWithEmails': sharedWithEmails,
         'dueAt': dueAt?.toIso8601String(),
         'isCompleted': isCompleted,
         'createdAt': createdAt.toIso8601String(),
