@@ -12,6 +12,7 @@ import '../widgets/app_text_input.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
 import 'dashboard_screen.dart';
+import 'map_screen.dart';
 import 'reminder_detail_screen.dart';
 import 'reminder_form_sheet.dart';
 
@@ -74,7 +75,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               appState: widget.appState,
               referenceTime: widget.referenceTime,
             ),
-            _MapTab(
+            MapScreen(
               appState: widget.appState,
               referenceTime: widget.referenceTime,
             ),
@@ -331,127 +332,6 @@ class _RemindersTabState extends State<_RemindersTab> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MapTab extends StatelessWidget {
-  const _MapTab({
-    required this.appState,
-    this.referenceTime,
-  });
-
-  final AppState appState;
-  final DateTime? referenceTime;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: _brandedAppBar('Map'),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: appState,
-          builder: (context, _) {
-            final located = appState.reminders
-                .where((r) => r.locationName.isNotEmpty)
-                .toList(growable: false);
-
-            if (located.isEmpty) {
-              return const AppEmptyState(
-                icon: Icons.location_off_outlined,
-                title: 'No reminder locations pinned',
-                message:
-                    'Add a location when creating a reminder to see it on your map.',
-              );
-            }
-
-            final gutter = ResponsiveContainer.horizontalPaddingFor(
-              MediaQuery.sizeOf(context).width,
-            );
-
-            return ResponsiveContainer(
-              maxWidth: AppBreakpoints.maxGridWidth,
-              padding: EdgeInsets.zero,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  gutter,
-                  AppSpacing.lg,
-                  gutter,
-                  AppSpacing.xxl,
-                ),
-                children: [
-                  AppCard(
-                    backgroundColor:
-                        AppColors.brandPrimary.withValues(alpha: 0.08),
-                    borderColor:
-                        AppColors.brandPrimary.withValues(alpha: 0.3),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.pin_drop_outlined,
-                          color: AppColors.brandPrimary,
-                          size: 28,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${located.length} pinned reminder locations',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              Text(
-                                'Active geofence spots saved offline on this device.',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  for (final r in located) ...[
-                    AppCard(
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            color: AppColors.brandViolet,
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  r.locationName,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                Text(
-                                  r.title,
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          StatusBadge(
-                            label: r.statusAt(referenceTime).label,
-                            color: AppColors.brandPrimary,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                ],
-              ),
-            );
-          },
         ),
       ),
     );

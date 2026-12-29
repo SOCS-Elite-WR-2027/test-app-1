@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:awareva_app/models/reminder.dart';
 import 'package:awareva_app/screens/dashboard_screen.dart';
 import 'package:awareva_app/screens/main_shell_screen.dart';
+import 'package:awareva_app/screens/map_screen.dart';
 import 'package:awareva_app/services/auth_service.dart';
 import 'package:awareva_app/state/app_state.dart';
 import 'package:awareva_app/theme/app_theme.dart';
@@ -66,7 +67,7 @@ void main() {
       await tester.tap(find.descendant(of: navBar, matching: find.text('Map')));
       await tester.pumpAndSettle();
       expect(tester.widget<NavigationBar>(navBar).selectedIndex, 2);
-      expect(find.text('1 pinned reminder locations'), findsOneWidget);
+      expect(find.byType(MapScreen), findsOneWidget);
 
       // Switch to Shared tab.
       await tester.tap(

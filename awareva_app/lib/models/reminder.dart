@@ -43,6 +43,8 @@ class Reminder {
     required this.id,
     required this.title,
     this.locationName = '',
+    this.latitude,
+    this.longitude,
     this.notes = '',
     this.category = ReminderCategory.general,
     this.priority = ReminderPriority.medium,
@@ -54,6 +56,8 @@ class Reminder {
   final String id;
   final String title;
   final String locationName;
+  final double? latitude;
+  final double? longitude;
   final String notes;
   final ReminderCategory category;
   final ReminderPriority priority;
@@ -81,6 +85,8 @@ class Reminder {
     String? id,
     String? title,
     String? locationName,
+    double? latitude,
+    double? longitude,
     String? notes,
     ReminderCategory? category,
     ReminderPriority? priority,
@@ -93,6 +99,8 @@ class Reminder {
       id: id ?? this.id,
       title: title ?? this.title,
       locationName: locationName ?? this.locationName,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
       notes: notes ?? this.notes,
       category: category ?? this.category,
       priority: priority ?? this.priority,
@@ -109,6 +117,8 @@ class Reminder {
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       locationName: json['locationName'] as String? ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
       notes: json['notes'] as String? ?? '',
       category: ReminderCategory.values.firstWhere(
         (c) => c.name == json['category'],
@@ -129,6 +139,8 @@ class Reminder {
         'id': id,
         'title': title,
         'locationName': locationName,
+        'latitude': latitude,
+        'longitude': longitude,
         'notes': notes,
         'category': category.name,
         'priority': priority.name,
