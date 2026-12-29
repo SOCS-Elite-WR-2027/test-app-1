@@ -16,6 +16,7 @@ Future<Reminder?> showReminderFormSheet(
   Reminder? existing,
   List<SavedPlace> savedPlaces = const <SavedPlace>[],
   List<String> categories = ReminderCategories.defaults,
+  DateTime? initialDate,
 }) {
   return showModalBottomSheet<Reminder>(
     context: context,
@@ -25,6 +26,7 @@ Future<Reminder?> showReminderFormSheet(
       existing: existing,
       savedPlaces: savedPlaces,
       categories: categories,
+      initialDate: initialDate,
     ),
   );
 }
@@ -37,11 +39,13 @@ class ReminderFormSheet extends StatefulWidget {
     this.existing,
     this.savedPlaces = const <SavedPlace>[],
     this.categories = ReminderCategories.defaults,
+    this.initialDate,
   });
 
   final Reminder? existing;
   final List<SavedPlace> savedPlaces;
   final List<String> categories;
+  final DateTime? initialDate;
 
   @override
   State<ReminderFormSheet> createState() => _ReminderFormSheetState();
@@ -93,6 +97,10 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     if (due != null) {
       _selectedDate = DateTime(due.year, due.month, due.day);
       _selectedTime = TimeOfDay(hour: due.hour, minute: due.minute);
+    } else if (widget.initialDate != null) {
+      final d = widget.initialDate!;
+      _selectedDate = DateTime(d.year, d.month, d.day);
+      _selectedTime = const TimeOfDay(hour: 9, minute: 0);
     }
 
     if (existing?.savedPlaceId != null && existing!.savedPlaceId!.isNotEmpty) {

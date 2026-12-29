@@ -11,6 +11,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_state_view.dart';
 import '../widgets/responsive_container.dart';
 import '../widgets/status_badge.dart';
+import 'calendar_screen.dart';
 import 'reminder_detail_screen.dart';
 import 'reminder_form_sheet.dart';
 
@@ -264,6 +265,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         label: 'New Reminder',
                         icon: Icons.add_location_alt_outlined,
                         onPressed: _openCreateReminderSheet,
+                      ),
+                      AppButton(
+                        label: 'Calendar',
+                        icon: Icons.calendar_month_outlined,
+                        variant: AppButtonVariant.outline,
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                CalendarScreen(appState: widget.appState),
+                          ),
+                        ),
                       ),
                       if (widget.onExploreTopics != null)
                         AppButton(
