@@ -56,7 +56,11 @@ class ReminderDetailScreen extends StatelessWidget {
   }
 
   Future<void> _editReminder(BuildContext context, Reminder current) async {
-    final updated = await showReminderFormSheet(context, existing: current);
+    final updated = await showReminderFormSheet(
+      context,
+      existing: current,
+      savedPlaces: appState.savedPlaces,
+    );
     if (updated != null) {
       await appState.updateReminder(updated);
     }
@@ -199,7 +203,10 @@ class ReminderDetailScreen extends StatelessWidget {
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: Text(
-                                  reminder.locationName,
+                                  reminder.hasLocationTrigger &&
+                                          reminder.radiusMeters != null
+                                      ? '${reminder.locationName} · ${reminder.trigger.label} · ${reminder.radiusMeters!.round()} m radius'
+                                      : reminder.locationName,
                                   style: theme.textTheme.bodyMedium,
                                 ),
                               ),

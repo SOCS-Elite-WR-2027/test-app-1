@@ -191,7 +191,10 @@ class _RemindersTabState extends State<_RemindersTab> {
           IconButton(
             tooltip: 'New reminder',
             onPressed: () async {
-              final created = await showReminderFormSheet(context);
+              final created = await showReminderFormSheet(
+                context,
+                savedPlaces: widget.appState.savedPlaces,
+              );
               if (created != null) {
                 await widget.appState.addReminder(created);
               }

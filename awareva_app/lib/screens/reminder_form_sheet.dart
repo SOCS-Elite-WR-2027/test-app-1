@@ -1,30 +1,43 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/reminder.dart';
+import '../models/saved_place.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
 import '../utils/validation_helpers.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_card.dart';
 import '../widgets/app_text_input.dart';
+import '../widgets/status_badge.dart';
 
 /// Opens a modal bottom sheet to create a new [Reminder] or edit [existing].
 Future<Reminder?> showReminderFormSheet(
   BuildContext context, {
   Reminder? existing,
+  List<SavedPlace> savedPlaces = const <SavedPlace>[],
 }) {
   return showModalBottomSheet<Reminder>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => ReminderFormSheet(existing: existing),
+    builder: (_) => ReminderFormSheet(
+      existing: existing,
+      savedPlaces: savedPlaces,
+    ),
   );
 }
 
-/// Form sheet for creating or editing a [Reminder] with validation.
+/// Form sheet for creating or editing a [Reminder] with validation and
+/// configurable location geofence settings.
 class ReminderFormSheet extends StatefulWidget {
-  const ReminderFormSheet({super.key, this.existing});
+  const ReminderFormSheet({
+    super.key,
+    this.existing,
+    this.savedPlaces = const <SavedPlace>[],
+  });
 
   final Reminder? existing;
+  final List<SavedPlace> savedPlaces;
 
   @override
   State<ReminderFormSheet> createState() => _ReminderFormSheetState();
@@ -40,6 +53,11 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   late ReminderPriority _priority;
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
+
+  bool _attachLocationTrigger = false;
+  SavedPlace? _selectedPlace;
+  GeofenceTrigger _trigger = GeofenceTrigger.arrive;
+  double _radiusMeters = 250;
 
   bool get _isEditing => widget.existing != null;
 
@@ -58,6 +76,18 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     if (due != null) {
       _selectedDate = DateTime(due.year, due.month, due.day);
       _selectedTime = TimeOfDay(hour: due.hour, minute: due.minute);
+    }
+
+    if (existing?.savedPlaceId != null && existing!.savedPlaceId!.isNotEmpty) {
+      _attachLocationTrigger = true;
+      _trigger = existing.trigger;
+      _radiusMeters = (existing.radiusMeters ?? 250).clamp(50, 2000);
+      final matches = widget.savedPlaces
+          .where((p) => p.id == existing.savedPlaceId)
+          .toList(growable: false);
+      if (matches.isNotEmpty) {
+        _selectedPlace = matches.first;
+      }
     }
   }
 
@@ -136,10 +166,19 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     }
     final now = DateTime.now();
     final existing = widget.existing;
+    final place = _attachLocationTrigger ? _selectedPlace : null;
+
     final reminder = Reminder(
       id: existing?.id ?? 'rem_${now.microsecondsSinceEpoch}',
       title: ValidationHelpers.sanitize(_titleController.text),
-      locationName: ValidationHelpers.sanitize(_locationController.text),
+      locationName: place != null
+          ? place.name
+          : ValidationHelpers.sanitize(_locationController.text),
+      savedPlaceId: place?.id ?? (_attachLocationTrigger ? existing?.savedPlaceId : null),
+      latitude: place?.latitude ?? (_attachLocationTrigger ? existing?.latitude : null),
+      longitude: place?.longitude ?? (_attachLocationTrigger ? existing?.longitude : null),
+      trigger: _trigger,
+      radiusMeters: _attachLocationTrigger ? _radiusMeters.roundToDouble() : null,
       notes: ValidationHelpers.sanitize(_notesController.text),
       category: _category,
       priority: _priority,
@@ -195,14 +234,123 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
                     ValidationHelpers.validateSafeText(v, field: 'Notes'),
               ),
               const SizedBox(height: AppSpacing.md),
-              AppTextInput(
-                controller: _locationController,
-                label: 'Location (optional)',
-                hint: 'City Pharmacy, Main St',
-                prefixIcon: Icons.location_on_outlined,
-                textInputAction: TextInputAction.next,
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Location trigger'),
+                subtitle: const Text(
+                  'Trigger on arrival or departure at a saved place',
+                ),
+                value: _attachLocationTrigger,
+                onChanged: (value) {
+                  setState(() {
+                    _attachLocationTrigger = value;
+                    if (value && _selectedPlace == null && widget.savedPlaces.isNotEmpty) {
+                      _selectedPlace = widget.savedPlaces.first;
+                      _radiusMeters =
+                          _selectedPlace!.radiusMeters.clamp(50, 2000);
+                    }
+                  });
+                },
               ),
-              const SizedBox(height: AppSpacing.md),
+              if (_attachLocationTrigger) ...[
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<SavedPlace>(
+                        initialValue: _selectedPlace,
+                        decoration: const InputDecoration(
+                          labelText: 'Saved place',
+                          prefixIcon: Icon(Icons.place_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(AppRadii.md),
+                            ),
+                          ),
+                        ),
+                        items: [
+                          for (final place in widget.savedPlaces)
+                            DropdownMenuItem<SavedPlace>(
+                              value: place,
+                              child: Text(
+                                place.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (place) {
+                          setState(() {
+                            _selectedPlace = place;
+                            if (place != null) {
+                              _radiusMeters = place.radiusMeters.clamp(50, 2000);
+                            }
+                          });
+                        },
+                        validator: (value) {
+                          if (!_attachLocationTrigger) {
+                            return null;
+                          }
+                          if (widget.savedPlaces.isEmpty) {
+                            return 'Save a place on the Map first.';
+                          }
+                          if (value == null) {
+                            return 'Please select a saved place.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text('Trigger when', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          for (final t in GeofenceTrigger.values)
+                            ChoiceChip(
+                              label: Text(t.label),
+                              selected: _trigger == t,
+                              onSelected: (_) => setState(() => _trigger = t),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Geofence radius',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          StatusBadge(
+                            label: '${_radiusMeters.round()} m',
+                            color: AppColors.brandPrimary,
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: _radiusMeters,
+                        min: 50,
+                        max: 2000,
+                        divisions: 39,
+                        label: '${_radiusMeters.round()} m',
+                        onChanged: (v) => setState(() => _radiusMeters = v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ] else ...[
+                AppTextInput(
+                  controller: _locationController,
+                  label: 'Location (optional)',
+                  hint: 'City Pharmacy, Main St',
+                  prefixIcon: Icons.location_on_outlined,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               Text('Category', style: theme.textTheme.titleSmall),
               const SizedBox(height: AppSpacing.sm),
               Wrap(

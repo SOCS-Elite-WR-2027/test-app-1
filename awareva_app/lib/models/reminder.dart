@@ -36,6 +36,16 @@ enum ReminderPriority {
   final String label;
 }
 
+/// Geofence transition that triggers a location-based [Reminder].
+enum GeofenceTrigger {
+  arrive('On arrival'),
+  depart('On departure');
+
+  const GeofenceTrigger(this.label);
+
+  final String label;
+}
+
 /// A location-aware reminder persisted locally in [LocalStorage].
 @immutable
 class Reminder {
@@ -43,8 +53,11 @@ class Reminder {
     required this.id,
     required this.title,
     this.locationName = '',
+    this.savedPlaceId,
     this.latitude,
     this.longitude,
+    this.trigger = GeofenceTrigger.arrive,
+    this.radiusMeters,
     this.notes = '',
     this.category = ReminderCategory.general,
     this.priority = ReminderPriority.medium,
@@ -56,14 +69,23 @@ class Reminder {
   final String id;
   final String title;
   final String locationName;
+  final String? savedPlaceId;
   final double? latitude;
   final double? longitude;
+  final GeofenceTrigger trigger;
+  final double? radiusMeters;
   final String notes;
   final ReminderCategory category;
   final ReminderPriority priority;
   final DateTime? dueAt;
   final bool isCompleted;
   final DateTime createdAt;
+
+  bool get hasLocationTrigger =>
+      savedPlaceId != null &&
+      savedPlaceId!.isNotEmpty &&
+      latitude != null &&
+      longitude != null;
 
   /// Computes the reminder's status relative to [referenceTime] (defaults to now).
   ReminderStatus statusAt([DateTime? referenceTime]) {
@@ -85,8 +107,12 @@ class Reminder {
     String? id,
     String? title,
     String? locationName,
+    String? savedPlaceId,
     double? latitude,
     double? longitude,
+    GeofenceTrigger? trigger,
+    double? radiusMeters,
+    bool clearLocation = false,
     String? notes,
     ReminderCategory? category,
     ReminderPriority? priority,
@@ -98,9 +124,12 @@ class Reminder {
     return Reminder(
       id: id ?? this.id,
       title: title ?? this.title,
-      locationName: locationName ?? this.locationName,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
+      locationName: clearLocation ? '' : (locationName ?? this.locationName),
+      savedPlaceId: clearLocation ? null : (savedPlaceId ?? this.savedPlaceId),
+      latitude: clearLocation ? null : (latitude ?? this.latitude),
+      longitude: clearLocation ? null : (longitude ?? this.longitude),
+      trigger: trigger ?? this.trigger,
+      radiusMeters: clearLocation ? null : (radiusMeters ?? this.radiusMeters),
       notes: notes ?? this.notes,
       category: category ?? this.category,
       priority: priority ?? this.priority,
@@ -117,8 +146,14 @@ class Reminder {
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       locationName: json['locationName'] as String? ?? '',
+      savedPlaceId: json['savedPlaceId'] as String?,
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      trigger: GeofenceTrigger.values.firstWhere(
+        (t) => t.name == json['trigger'],
+        orElse: () => GeofenceTrigger.arrive,
+      ),
+      radiusMeters: (json['radiusMeters'] as num?)?.toDouble(),
       notes: json['notes'] as String? ?? '',
       category: ReminderCategory.values.firstWhere(
         (c) => c.name == json['category'],
@@ -139,8 +174,11 @@ class Reminder {
         'id': id,
         'title': title,
         'locationName': locationName,
+        'savedPlaceId': savedPlaceId,
         'latitude': latitude,
         'longitude': longitude,
+        'trigger': trigger.name,
+        'radiusMeters': radiusMeters,
         'notes': notes,
         'category': category.name,
         'priority': priority.name,
