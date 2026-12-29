@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [0ab6959] - 2026-12-29 15:25:50 IST
+
+- **Progression**: `5abffa5` --> `c7f48fa` --> `0ab6959`
+- **Old Commit Hash**: `5abffa5`
+- **New Commit Hash**: `0ab6959`
+- **Timestamp (IST)**: `2026-12-29 15:25:50 IST`
+- **Commit Message**: `feat: wire screen navigation`
+
+### Progression Summary
+Added awareva_app/lib/app.dart with AwarevaApp owning and loading AppState and pushing screens via MaterialPageRoute.
+Wired Welcome -> TopicList -> TopicDetail -> Quiz and QuickReference routes with working back navigation.
+Added placeholder QuizScreen and QuickReferenceScreen, simplified main.dart and updated the widget test; flutter analyze is clean and the test passes.
+
+### Keylogger Report
+The newest log, 2026-12-29__15-03-09.log, recorded the prompt to wire MaterialPageRoute navigation from welcome through topics and detail to quiz or reference.
+It shows the analyze step and navigation-wiring commit message.
+The next quiz-screen prompt is also being typed; setup and the keylogger source were not modified.
+
+---
+
 ## [5abffa5] - 2026-12-29 15:23:41 IST
 
 - **Progression**: `43c41cb` --> `c95e2e1` --> `5abffa5`
