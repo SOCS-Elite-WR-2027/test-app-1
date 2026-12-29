@@ -5,8 +5,8 @@ import '../models/quiz_question.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
-import '../utils/progress_helpers.dart';
 import '../widgets/app_button.dart';
+import 'quiz_result_screen.dart';
 
 /// One-question-at-a-time quiz for a [Topic].
 class QuizScreen extends StatefulWidget {
@@ -36,6 +36,7 @@ class _QuizScreenState extends State<QuizScreen> {
   int? _selectedIndex;
   int _score = 0;
   bool _finished = false;
+  bool _isNewBest = false;
 
   @override
   void initState() {
@@ -61,13 +62,22 @@ class _QuizScreenState extends State<QuizScreen> {
     });
   }
 
-  void _next() {
+  Future<void> _next() async {
     if (_selectedIndex == null) {
       return;
     }
     if (_isLastQuestion) {
-      widget.appState.setBestScore(widget.topic.id, _score);
-      setState(() => _finished = true);
+      final isNewBest = await widget.appState.setBestScore(
+        widget.topic.id,
+        _score,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isNewBest = isNewBest;
+        _finished = true;
+      });
       return;
     }
     setState(() {
@@ -82,6 +92,7 @@ class _QuizScreenState extends State<QuizScreen> {
       _selectedIndex = null;
       _score = 0;
       _finished = false;
+      _isNewBest = false;
     });
   }
 
@@ -98,12 +109,14 @@ class _QuizScreenState extends State<QuizScreen> {
         child: _questions.isEmpty
             ? _NoQuestions(topic: widget.topic)
             : _finished
-                ? _QuizResult(
+                ? QuizResultScreen(
                     topic: widget.topic,
+                    appState: widget.appState,
                     score: _score,
                     total: _questions.length,
-                    appState: widget.appState,
-                    onRetake: _retake,
+                    isNewBest: _isNewBest,
+                    onRetry: _retake,
+                    onBack: () => Navigator.of(context).pop(),
                   )
                 : _buildQuestion(context),
       ),
@@ -353,110 +366,6 @@ class _FeedbackCard extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _QuizResult extends StatelessWidget {
-  const _QuizResult({
-    required this.topic,
-    required this.score,
-    required this.total,
-    required this.appState,
-    required this.onRetake,
-  });
-
-  final Topic topic;
-  final int score;
-  final int total;
-  final AppState appState;
-  final VoidCallback onRetake;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final percentage = ProgressHelpers.getQuizPercentage(score, total);
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
-      children: [
-        const Icon(Icons.emoji_events_outlined, size: 72, color: AppColors.gold),
-        const SizedBox(height: 16),
-        Text(
-          'Quiz complete',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          topic.title,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(20)),
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          child: Column(
-            children: [
-              Text(
-                'Your score',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                ProgressHelpers.formatScore(score, total),
-                style: theme.textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.teal,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '$percentage%',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 14),
-              ListenableBuilder(
-                listenable: appState,
-                builder: (context, _) => Text(
-                  'Best score: ${ProgressHelpers.formatScore(appState.getBestScore(topic.id), total)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        AppButton(
-          label: 'Retake quiz',
-          icon: Icons.replay,
-          expanded: true,
-          onPressed: onRetake,
-        ),
-        const SizedBox(height: 12),
-        AppButton(
-          label: 'Back to topic',
-          icon: Icons.arrow_back,
-          variant: AppButtonVariant.outline,
-          expanded: true,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
     );
   }
 }
