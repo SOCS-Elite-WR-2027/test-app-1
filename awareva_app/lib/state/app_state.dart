@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/reminder.dart';
+import '../models/saved_place.dart';
 import '../services/local_storage.dart';
 
 /// App-wide state for bookmarked topics and best quiz scores.
@@ -15,6 +16,7 @@ class AppState extends ChangeNotifier {
   final Set<String> _bookmarks = <String>{};
   final Map<String, int> _bestScores = <String, int>{};
   final List<Reminder> _reminders = <Reminder>[];
+  final List<SavedPlace> _savedPlaces = <SavedPlace>[];
 
   bool _loaded = false;
   bool _isLoading = false;
@@ -42,6 +44,9 @@ class AppState extends ChangeNotifier {
 
   /// All saved reminders.
   List<Reminder> get reminders => List.unmodifiable(_reminders);
+
+  /// All saved places with reminder radii.
+  List<SavedPlace> get savedPlaces => List.unmodifiable(_savedPlaces);
 
   /// Reminders filtered by [status] at [referenceTime].
   List<Reminder> remindersByStatus(
@@ -81,6 +86,9 @@ class AppState extends ChangeNotifier {
       _reminders
         ..clear()
         ..addAll(stored.reminders);
+      _savedPlaces
+        ..clear()
+        ..addAll(stored.savedPlaces);
 
       _loaded = true;
     } catch (error) {
@@ -174,12 +182,42 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
+  /// Adds a new saved place and persists it locally.
+  Future<void> addSavedPlace(SavedPlace place) async {
+    _savedPlaces.insert(0, place);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Updates an existing saved place by id and persists it locally.
+  Future<void> updateSavedPlace(SavedPlace updated) async {
+    final index = _savedPlaces.indexWhere((p) => p.id == updated.id);
+    if (index == -1) {
+      return;
+    }
+    _savedPlaces[index] = updated;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Deletes the saved place with [placeId] and persists the change.
+  Future<void> deleteSavedPlace(String placeId) async {
+    final before = _savedPlaces.length;
+    _savedPlaces.removeWhere((p) => p.id == placeId);
+    if (_savedPlaces.length == before) {
+      return;
+    }
+    notifyListeners();
+    await _persist();
+  }
+
   /// Writes the current state to local storage, recording any failure.
   Future<void> _persist() async {
     final ok = await _storage.save(
       bookmarks: _bookmarks,
       bestScores: _bestScores,
       reminders: _reminders,
+      savedPlaces: _savedPlaces,
     );
     final message = ok ? null : 'Could not save your progress locally.';
     if (message != _lastSaveError) {

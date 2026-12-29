@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/reminder.dart';
+import '../models/saved_place.dart';
 
 /// Data persisted by [LocalStorage] as a single JSON document.
 @immutable
@@ -12,11 +13,13 @@ class StoredState {
     this.bookmarks = const <String>{},
     this.bestScores = const <String, int>{},
     this.reminders = const <Reminder>[],
+    this.savedPlaces = const <SavedPlace>[],
   });
 
   final Set<String> bookmarks;
   final Map<String, int> bestScores;
   final List<Reminder> reminders;
+  final List<SavedPlace> savedPlaces;
 }
 
 /// Saves and loads AwareVA state as JSON in [SharedPreferences].
@@ -81,10 +84,26 @@ class LocalStorage {
         }
       }
 
+      final savedPlaces = <SavedPlace>[];
+      final rawPlaces = decoded['savedPlaces'];
+      if (rawPlaces is List) {
+        for (final entry in rawPlaces) {
+          if (entry is Map) {
+            final place = SavedPlace.fromJson(
+              Map<String, dynamic>.from(entry),
+            );
+            if (place.id.isNotEmpty && place.name.isNotEmpty) {
+              savedPlaces.add(place);
+            }
+          }
+        }
+      }
+
       return StoredState(
         bookmarks: bookmarks,
         bestScores: bestScores,
         reminders: reminders,
+        savedPlaces: savedPlaces,
       );
     } catch (error, stackTrace) {
       debugPrint('LocalStorage: failed to load state: $error');
@@ -93,19 +112,21 @@ class LocalStorage {
     }
   }
 
-  /// Writes [bookmarks], [bestScores], and [reminders] as JSON.
+  /// Writes [bookmarks], [bestScores], [reminders], and [savedPlaces] as JSON.
   ///
   /// Returns `true` on success and `false` when the write fails.
   Future<bool> save({
     required Set<String> bookmarks,
     required Map<String, int> bestScores,
     List<Reminder> reminders = const <Reminder>[],
+    List<SavedPlace> savedPlaces = const <SavedPlace>[],
   }) async {
     try {
       final payload = jsonEncode({
         'bookmarks': bookmarks.toList()..sort(),
         'bestScores': bestScores,
         'reminders': reminders.map((r) => r.toJson()).toList(),
+        'savedPlaces': savedPlaces.map((p) => p.toJson()).toList(),
       });
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(key, payload);

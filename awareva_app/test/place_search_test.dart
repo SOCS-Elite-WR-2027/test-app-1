@@ -48,6 +48,10 @@ class _FakePlacesService implements PlacesService {
     }
     return nextDetails!;
   }
+
+  @override
+  Future<String> reverseGeocode(double latitude, double longitude) async =>
+      '42 Oak Ave';
 }
 
 void main() {
@@ -167,6 +171,7 @@ void main() {
               required markers,
               required mapType,
               required onMapReady,
+              onMarkerMoved,
             }) {
               if (!notifiedReady) {
                 notifiedReady = true;

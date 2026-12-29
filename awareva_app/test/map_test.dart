@@ -174,6 +174,7 @@ void main() {
             required markers,
             required mapType,
             required onMapReady,
+            onMarkerMoved,
           }) {
             if (!notifiedReady) {
               notifiedReady = true;
@@ -239,6 +240,7 @@ void main() {
             required markers,
             required mapType,
             required onMapReady,
+            onMarkerMoved,
           }) {
             if (!notifiedReady) {
               notifiedReady = true;
@@ -286,6 +288,7 @@ void main() {
             required markers,
             required mapType,
             required onMapReady,
+            onMarkerMoved,
           }) {
             return const SizedBox.expand();
           },

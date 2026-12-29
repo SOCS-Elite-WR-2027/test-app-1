@@ -15,6 +15,8 @@ import '../widgets/app_card.dart';
 import '../widgets/app_state_view.dart';
 import '../widgets/app_text_input.dart';
 import '../widgets/status_badge.dart';
+import 'place_form_sheet.dart';
+import 'saved_places_screen.dart';
 
 /// Builder signature for creating the map view, allowing widget tests to
 /// inject a lightweight stub while production uses [GoogleMap].
@@ -24,6 +26,7 @@ typedef MapViewBuilder = Widget Function(
   required Set<Marker> markers,
   required MapType mapType,
   required VoidCallback onMapReady,
+  ValueChanged<LatLng>? onMarkerMoved,
 });
 
 /// Interactive Google Maps screen centered on the device's live GPS position,
@@ -356,6 +359,97 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  Future<void> _selectPinAt(LatLng position, {String? initialName}) async {
+    setState(() {
+      _selectedPlace = PlaceDetails(
+        placeId: 'pin_${position.latitude}_${position.longitude}',
+        name: initialName ?? 'Dropped Pin',
+        formattedAddress: 'Looking up address…',
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      _suggestions = const <PlaceSuggestion>[];
+      _hasSearched = false;
+    });
+
+    try {
+      final address = await _placesService.reverseGeocode(
+        position.latitude,
+        position.longitude,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _selectedPlace = PlaceDetails(
+          placeId: 'pin_${position.latitude}_${position.longitude}',
+          name: initialName ?? 'Pinned Location',
+          formattedAddress: address,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        );
+      });
+    } on PlacesException {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _selectedPlace = PlaceDetails(
+          placeId: 'pin_${position.latitude}_${position.longitude}',
+          name: initialName ?? 'Pinned Location',
+          formattedAddress: _formatCoordinates(
+            position.latitude,
+            position.longitude,
+          ),
+          latitude: position.latitude,
+          longitude: position.longitude,
+        );
+      });
+    }
+  }
+
+  Future<void> _saveSelectedPlace(PlaceDetails place) async {
+    final saved = await showPlaceFormSheet(
+      context,
+      initialName: place.name,
+      initialAddress: place.formattedAddress,
+      latitude: place.latitude,
+      longitude: place.longitude,
+    );
+    if (saved != null) {
+      await widget.appState.addSavedPlace(saved);
+    }
+  }
+
+  void _openSavedPlaces() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SavedPlacesScreen(
+          appState: widget.appState,
+          onSelectPlace: (place) {
+            setState(() {
+              _selectedPlace = PlaceDetails(
+                placeId: place.id,
+                name: place.name,
+                formattedAddress: place.address,
+                latitude: place.latitude,
+                longitude: place.longitude,
+              );
+            });
+            _mapController?.animateCamera(
+              CameraUpdate.newCameraPosition(
+                CameraPosition(
+                  target: LatLng(place.latitude, place.longitude),
+                  zoom: 16,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _clearSearch() {
     _searchDebounce?.cancel();
     _searchController.clear();
@@ -401,10 +495,26 @@ class _MapScreenState extends State<MapScreen> {
         Marker(
           markerId: const MarkerId('selected-place'),
           position: LatLng(selected.latitude, selected.longitude),
+          draggable: true,
+          onDragEnd: (pos) => _selectPinAt(pos, initialName: selected.name),
           icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
           infoWindow: InfoWindow(
             title: selected.name,
             snippet: selected.formattedAddress,
+          ),
+        ),
+      );
+    }
+
+    for (final place in widget.appState.savedPlaces) {
+      markers.add(
+        Marker(
+          markerId: MarkerId('saved_${place.id}'),
+          position: LatLng(place.latitude, place.longitude),
+          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+          infoWindow: InfoWindow(
+            title: place.name,
+            snippet: '${place.address} (${place.radiusMeters.round()} m)',
           ),
         ),
       );
@@ -495,12 +605,18 @@ class _MapScreenState extends State<MapScreen> {
                   )
                 : const Icon(Icons.refresh),
           ),
-          if (_errorMessage == null && _liveLocation != null)
+          if (_errorMessage == null && _liveLocation != null) ...[
+            IconButton(
+              tooltip: 'Saved places',
+              onPressed: _openSavedPlaces,
+              icon: const Icon(Icons.bookmarks_outlined),
+            ),
             IconButton(
               tooltip: 'Toggle map type',
               onPressed: _toggleMapType,
               icon: const Icon(Icons.layers_outlined),
             ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -558,6 +674,18 @@ class _MapScreenState extends State<MapScreen> {
               zoom: selectedPlace != null ? 16 : 15,
             );
 
+            final circles = <Circle>{
+              for (final place in widget.appState.savedPlaces)
+                Circle(
+                  circleId: CircleId('circle_${place.id}'),
+                  center: LatLng(place.latitude, place.longitude),
+                  radius: place.radiusMeters,
+                  fillColor: AppColors.brandPrimary.withValues(alpha: 0.14),
+                  strokeColor: AppColors.brandPrimary,
+                  strokeWidth: 2,
+                ),
+            };
+
             final mapWidget = widget.mapViewBuilder != null
                 ? widget.mapViewBuilder!(
                     context,
@@ -565,15 +693,18 @@ class _MapScreenState extends State<MapScreen> {
                     markers: markers,
                     mapType: _mapType,
                     onMapReady: _onMapReady,
+                    onMarkerMoved: (pos) => _selectPinAt(pos),
                   )
                 : GoogleMap(
                     key: ValueKey('google-map-$_mapAttempt'),
                     initialCameraPosition: initialCamera,
                     markers: markers,
+                    circles: circles,
                     mapType: _mapType,
                     myLocationEnabled: true,
                     myLocationButtonEnabled: false,
                     zoomControlsEnabled: true,
+                    onTap: (pos) => _selectPinAt(pos),
                     onMapCreated: (controller) {
                       _mapController = controller;
                       _onMapReady();
@@ -644,6 +775,7 @@ class _MapScreenState extends State<MapScreen> {
                             selectedPlace.latitude,
                             selectedPlace.longitude,
                           ),
+                          onSave: () => _saveSelectedPlace(selectedPlace),
                           onClose: () => setState(() => _selectedPlace = null),
                         )
                       : AppCard(
@@ -806,11 +938,13 @@ class _PlaceDetailsCard extends StatelessWidget {
   const _PlaceDetailsCard({
     required this.details,
     required this.coordinates,
+    required this.onSave,
     required this.onClose,
   });
 
   final PlaceDetails details;
   final String coordinates;
+  final VoidCallback onSave;
   final VoidCallback onClose;
 
   @override
@@ -860,6 +994,13 @@ class _PlaceDetailsCard extends StatelessWidget {
                 style: theme.textTheme.labelSmall,
               ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: 'Save place',
+            icon: Icons.bookmark_add_outlined,
+            expanded: true,
+            onPressed: onSave,
           ),
         ],
       ),

@@ -51,7 +51,7 @@ class PlacesException implements Exception {
   String toString() => message;
 }
 
-/// Contract for place autocomplete and place details lookups.
+/// Contract for place autocomplete, place details, and reverse geocoding.
 abstract class PlacesService {
   Future<List<PlaceSuggestion>> autocomplete(
     String query, {
@@ -60,6 +60,8 @@ abstract class PlacesService {
   });
 
   Future<PlaceDetails> getPlaceDetails(String placeId);
+
+  Future<String> reverseGeocode(double latitude, double longitude);
 }
 
 /// Official Google Places API (New) v1 client.
@@ -245,6 +247,41 @@ class GooglePlacesService implements PlacesService {
       throw const PlacesException(
         'Could not parse place details from Google Places.',
       );
+    }
+  }
+
+  @override
+  Future<String> reverseGeocode(double latitude, double longitude) async {
+    _ensureApiKey();
+    final uri = Uri.parse(
+      'https://maps.googleapis.com/maps/api/geocode/json'
+      '?latlng=$latitude,$longitude&key=${Uri.encodeQueryComponent(_apiKey)}',
+    );
+
+    final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(timeout);
+    } on TimeoutException {
+      throw const PlacesException('Timed out looking up address.');
+    } catch (_) {
+      throw const PlacesException('Network error looking up address.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw PlacesException(_extractErrorMessage(response.body, response.statusCode));
+    }
+
+    try {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = decoded['results'] as List? ?? const [];
+      if (results.isEmpty) {
+        return '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
+      }
+      final first = results.first as Map;
+      return first['formatted_address'] as String? ??
+          '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
+    } catch (_) {
+      throw const PlacesException('Could not parse address from Geocoding API.');
     }
   }
 
