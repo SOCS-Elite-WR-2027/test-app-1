@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [43c41cb] - 2026-12-29 15:22:35 IST
+
+- **Progression**: `5881a1c` --> `bee950e` --> `43c41cb`
+- **Old Commit Hash**: `5881a1c`
+- **New Commit Hash**: `43c41cb`
+- **Timestamp (IST)**: `2026-12-29 15:22:35 IST`
+- **Commit Message**: `feat: add topic list screen`
+
+### Progression Summary
+Added awareva_app/lib/screens/topic_list_screen.dart with a search bar, category filter chips and a scrollable topic card list.
+Each card shows the category, title, two-line summary, read time, a tappable bookmark star and a progress badge.
+Uses AppState for live bookmarks and best scores plus ProgressHelpers for status, with an empty state for no matches; flutter analyze reported no issues.
+
+### Keylogger Report
+The newest log, 2026-12-29__15-03-09.log, recorded the prompt asking for the Topic List Screen with search, category chips, topic cards, bookmark star and progress badge.
+It shows the analyze step and topic list commit message.
+The next topic-details prompt is also being typed; setup and the keylogger source were not modified.
+
+---
+
 ## [5881a1c] - 2026-12-29 15:21:12 IST
 
 - **Progression**: `6d887bf` --> `75dc516` --> `5881a1c`
