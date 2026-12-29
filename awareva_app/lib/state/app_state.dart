@@ -15,10 +15,19 @@ class AppState extends ChangeNotifier {
   final Map<String, int> _bestScores = <String, int>{};
 
   bool _loaded = false;
+  bool _isLoading = false;
+  bool _disposed = false;
+  String? _loadError;
   String? _lastSaveError;
 
   /// Whether persisted data has been loaded from disk.
   bool get isLoaded => _loaded;
+
+  /// Whether [load] is currently running.
+  bool get isLoading => _isLoading;
+
+  /// Error message if the last [load] failed, or `null` when healthy.
+  String? get loadError => _loadError;
 
   /// A message describing the last failed save, or `null` when saves succeed.
   String? get lastSaveError => _lastSaveError;
@@ -31,19 +40,49 @@ class AppState extends ChangeNotifier {
 
   /// Loads bookmarks and best scores from local storage.
   ///
-  /// Never throws: corrupt or unreadable data falls back to empty state.
+  /// Guards against concurrent or post-dispose calls and records any
+  /// unexpected error in [loadError].
   Future<void> load() async {
-    final stored = await _storage.load();
+    if (_isLoading || _disposed) {
+      return;
+    }
 
-    _bookmarks
-      ..clear()
-      ..addAll(stored.bookmarks);
-    _bestScores
-      ..clear()
-      ..addAll(stored.bestScores);
-
-    _loaded = true;
+    _isLoading = true;
+    _loadError = null;
     notifyListeners();
+
+    try {
+      final stored = await _storage.load();
+      if (_disposed) {
+        return;
+      }
+
+      _bookmarks
+        ..clear()
+        ..addAll(stored.bookmarks);
+      _bestScores
+        ..clear()
+        ..addAll(stored.bestScores);
+
+      _loaded = true;
+    } catch (error) {
+      if (_disposed) {
+        return;
+      }
+      _loadError = 'Could not load your saved progress.';
+      debugPrint('AppState: failed to load state: $error');
+    } finally {
+      _isLoading = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   /// Whether the topic with [topicId] is bookmarked.

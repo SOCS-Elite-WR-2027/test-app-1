@@ -5,22 +5,41 @@ import 'data/sample_topics.dart';
 import 'models/topic.dart';
 import 'screens/quick_reference_screen.dart';
 import 'screens/quiz_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/topic_detail_screen.dart';
 import 'screens/topic_list_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
-/// Root widget that owns [AppState] and wires screen navigation.
+/// Root widget that owns [AppState], initializes app services safely behind a
+/// branded [SplashScreen], and wires screen navigation.
 ///
-/// Flow: Welcome -> Topic List -> Topic Detail -> Quiz / Quick Reference
-/// -> back.
+/// Flow: Splash -> Welcome -> Topic List -> Topic Detail -> Quiz / Quick
+/// Reference -> back.
 class AwarevaApp extends StatefulWidget {
-  const AwarevaApp({super.key, this.appState});
+  const AwarevaApp({
+    super.key,
+    this.appState,
+    this.showSplash,
+    this.minSplashDuration = const Duration(milliseconds: 500),
+    this.onInitialize,
+  });
 
   /// Optional state instance, useful for tests. When omitted the app creates
   /// and loads its own.
   final AppState? appState;
+
+  /// Whether to show the branded splash screen on startup. Defaults to `true`
+  /// when [appState] is omitted and `false` when an injected [appState] is
+  /// provided.
+  final bool? showSplash;
+
+  /// Minimum time the branded splash remains visible during cold start.
+  final Duration minSplashDuration;
+
+  /// Optional initialization hook, useful for testing startup failures/retries.
+  final Future<void> Function(AppState state)? onInitialize;
 
   @override
   State<AwarevaApp> createState() => _AwarevaAppState();
@@ -31,14 +50,62 @@ class _AwarevaAppState extends State<AwarevaApp> {
 
   late final AppState _appState;
   late final bool _ownsAppState;
+  late final bool _useSplash;
+
+  bool _initialized = false;
+  String? _startupError;
 
   @override
   void initState() {
     super.initState();
     _ownsAppState = widget.appState == null;
     _appState = widget.appState ?? AppState();
-    if (_ownsAppState) {
-      _appState.load();
+    _useSplash = widget.showSplash ?? _ownsAppState;
+
+    if (_useSplash) {
+      _initialize();
+    } else {
+      _initialized = true;
+    }
+  }
+
+  Future<void> _initialize() async {
+    setState(() {
+      _initialized = false;
+      _startupError = null;
+    });
+
+    try {
+      await Future.wait<void>([
+        if (widget.minSplashDuration > Duration.zero)
+          Future<void>.delayed(widget.minSplashDuration),
+        widget.onInitialize != null
+            ? widget.onInitialize!(_appState)
+            : _appState.load(),
+      ]);
+
+      if (!mounted) {
+        return;
+      }
+
+      if (_appState.loadError != null) {
+        setState(() {
+          _startupError = _appState.loadError;
+        });
+        return;
+      }
+
+      setState(() {
+        _initialized = true;
+      });
+    } catch (error) {
+      debugPrint('AwarevaApp: startup failed: $error');
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _startupError = 'Unable to start Awareva right now. Please try again.';
+      });
     }
   }
 
@@ -108,7 +175,19 @@ class _AwarevaAppState extends State<AwarevaApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
-      home: WelcomeScreen(onExplore: _openTopicList),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: _initialized
+            ? WelcomeScreen(
+                key: const ValueKey('welcome-screen'),
+                onExplore: _openTopicList,
+              )
+            : SplashScreen(
+                key: const ValueKey('splash-screen'),
+                errorMessage: _startupError,
+                onRetry: _startupError == null ? null : _initialize,
+              ),
+      ),
     );
   }
 }
