@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'data/sample_questions.dart';
 import 'data/sample_topics.dart';
 import 'models/topic.dart';
-import 'screens/dashboard_screen.dart';
 import 'screens/forgot_password_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/main_shell_screen.dart';
 import 'screens/quick_reference_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'screens/register_screen.dart';
@@ -258,8 +258,8 @@ class _AwarevaAppState extends State<AwarevaApp> {
     }
 
     if (_currentUser != null) {
-      return DashboardScreen(
-        key: const ValueKey('dashboard-screen'),
+      return MainShellScreen(
+        key: const ValueKey('main-shell-screen'),
         appState: _appState,
         user: _currentUser,
         onExploreTopics: _openTopicList,
