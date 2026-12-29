@@ -18,7 +18,7 @@ val mapsApiKey: String =
 
 android {
     namespace = "com.example.awareva_app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
