@@ -85,6 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final created = await showReminderFormSheet(
       context,
       savedPlaces: widget.appState.savedPlaces,
+      categories: widget.appState.allCategories,
     );
     if (created != null) {
       await widget.appState.addReminder(created);
@@ -692,7 +693,7 @@ class _ReminderTile extends StatelessWidget {
                 ],
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '${reminder.category.label} · ${reminder.priority.label} priority',
+                  '${reminder.category} · ${reminder.priority.label} priority',
                   style: theme.textTheme.labelSmall,
                 ),
               ],

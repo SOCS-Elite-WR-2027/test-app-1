@@ -14,12 +14,14 @@ class StoredState {
     this.bestScores = const <String, int>{},
     this.reminders = const <Reminder>[],
     this.savedPlaces = const <SavedPlace>[],
+    this.customCategories = const <String>[],
   });
 
   final Set<String> bookmarks;
   final Map<String, int> bestScores;
   final List<Reminder> reminders;
   final List<SavedPlace> savedPlaces;
+  final List<String> customCategories;
 }
 
 /// Saves and loads AwareVA state as JSON in [SharedPreferences].
@@ -99,11 +101,22 @@ class LocalStorage {
         }
       }
 
+      final customCategories = <String>[];
+      final rawCategories = decoded['customCategories'];
+      if (rawCategories is List) {
+        for (final entry in rawCategories) {
+          if (entry is String && entry.trim().isNotEmpty) {
+            customCategories.add(entry.trim());
+          }
+        }
+      }
+
       return StoredState(
         bookmarks: bookmarks,
         bestScores: bestScores,
         reminders: reminders,
         savedPlaces: savedPlaces,
+        customCategories: customCategories,
       );
     } catch (error, stackTrace) {
       debugPrint('LocalStorage: failed to load state: $error');
@@ -120,6 +133,7 @@ class LocalStorage {
     required Map<String, int> bestScores,
     List<Reminder> reminders = const <Reminder>[],
     List<SavedPlace> savedPlaces = const <SavedPlace>[],
+    List<String> customCategories = const <String>[],
   }) async {
     try {
       final payload = jsonEncode({
@@ -127,6 +141,7 @@ class LocalStorage {
         'bestScores': bestScores,
         'reminders': reminders.map((r) => r.toJson()).toList(),
         'savedPlaces': savedPlaces.map((p) => p.toJson()).toList(),
+        'customCategories': customCategories,
       });
       final prefs = await SharedPreferences.getInstance();
       return await prefs.setString(key, payload);

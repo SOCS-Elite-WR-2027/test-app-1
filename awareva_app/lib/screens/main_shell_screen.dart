@@ -146,6 +146,27 @@ PreferredSizeWidget _brandedAppBar(String title) {
   );
 }
 
+enum _ReminderSort {
+  dueDate('Due date'),
+  priority('Priority'),
+  newest('Newest'),
+  title('Title A–Z');
+
+  const _ReminderSort(this.label);
+  final String label;
+}
+
+enum _DateFilter {
+  all('All dates'),
+  today('Today'),
+  next7Days('Next 7 days'),
+  overdue('Overdue'),
+  noDate('No due date');
+
+  const _DateFilter(this.label);
+  final String label;
+}
+
 class _RemindersTab extends StatefulWidget {
   const _RemindersTab({
     required this.appState,
@@ -162,6 +183,11 @@ class _RemindersTab extends StatefulWidget {
 class _RemindersTabState extends State<_RemindersTab> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  String? _selectedCategory;
+  ReminderStatus? _selectedStatus;
+  ReminderPriority? _selectedPriority;
+  _DateFilter _dateFilter = _DateFilter.all;
+  _ReminderSort _sort = _ReminderSort.dueDate;
 
   @override
   void dispose() {
@@ -169,8 +195,118 @@ class _RemindersTabState extends State<_RemindersTab> {
     super.dispose();
   }
 
+  void _clearAllFilters() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _selectedCategory = null;
+      _selectedStatus = null;
+      _selectedPriority = null;
+      _dateFilter = _DateFilter.all;
+    });
+  }
+
+  bool get _hasActiveFilters =>
+      _query.trim().isNotEmpty ||
+      _selectedCategory != null ||
+      _selectedStatus != null ||
+      _selectedPriority != null ||
+      _dateFilter != _DateFilter.all;
+
+  bool _matchesDateFilter(Reminder r, DateTime now) {
+    final due = r.dueAt;
+    switch (_dateFilter) {
+      case _DateFilter.all:
+        return true;
+      case _DateFilter.noDate:
+        return due == null;
+      case _DateFilter.overdue:
+        return r.statusAt(now) == ReminderStatus.overdue;
+      case _DateFilter.today:
+        if (due == null) {
+          return false;
+        }
+        return due.year == now.year &&
+            due.month == now.month &&
+            due.day == now.day;
+      case _DateFilter.next7Days:
+        if (due == null) {
+          return false;
+        }
+        final startOfToday = DateTime(now.year, now.month, now.day);
+        final endWindow = startOfToday.add(const Duration(days: 8));
+        return !due.isBefore(startOfToday) && due.isBefore(endWindow);
+    }
+  }
+
+  int _priorityRank(ReminderPriority p) {
+    switch (p) {
+      case ReminderPriority.high:
+        return 0;
+      case ReminderPriority.medium:
+        return 1;
+      case ReminderPriority.low:
+        return 2;
+    }
+  }
+
+  List<Reminder> _filterAndSort(List<Reminder> source, DateTime now) {
+    final q = _query.trim().toLowerCase();
+    final filtered = source.where((r) {
+      if (_selectedCategory != null && r.category != _selectedCategory) {
+        return false;
+      }
+      if (_selectedStatus != null && r.statusAt(now) != _selectedStatus) {
+        return false;
+      }
+      if (_selectedPriority != null && r.priority != _selectedPriority) {
+        return false;
+      }
+      if (!_matchesDateFilter(r, now)) {
+        return false;
+      }
+      if (q.isEmpty) {
+        return true;
+      }
+      return r.title.toLowerCase().contains(q) ||
+          r.notes.toLowerCase().contains(q) ||
+          r.category.toLowerCase().contains(q) ||
+          r.locationName.toLowerCase().contains(q);
+    }).toList();
+
+    filtered.sort((a, b) {
+      switch (_sort) {
+        case _ReminderSort.dueDate:
+          if (a.dueAt == null && b.dueAt == null) {
+            return b.createdAt.compareTo(a.createdAt);
+          }
+          if (a.dueAt == null) {
+            return 1;
+          }
+          if (b.dueAt == null) {
+            return -1;
+          }
+          return a.dueAt!.compareTo(b.dueAt!);
+        case _ReminderSort.priority:
+          final cmp = _priorityRank(a.priority).compareTo(_priorityRank(b.priority));
+          if (cmp != 0) {
+            return cmp;
+          }
+          return b.createdAt.compareTo(a.createdAt);
+        case _ReminderSort.newest:
+          return b.createdAt.compareTo(a.createdAt);
+        case _ReminderSort.title:
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      }
+    });
+
+    return filtered;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final now = widget.referenceTime ?? DateTime.now();
+
     return Scaffold(
       appBar: AppBar(
         flexibleSpace: const DecoratedBox(
@@ -188,12 +324,35 @@ class _RemindersTabState extends State<_RemindersTab> {
         ),
         title: const Text('Reminders'),
         actions: [
+          PopupMenuButton<_ReminderSort>(
+            tooltip: 'Sort reminders',
+            icon: const Icon(Icons.sort),
+            initialValue: _sort,
+            onSelected: (value) => setState(() => _sort = value),
+            itemBuilder: (_) => [
+              for (final s in _ReminderSort.values)
+                PopupMenuItem<_ReminderSort>(
+                  value: s,
+                  child: Row(
+                    children: [
+                      if (_sort == s)
+                        const Icon(Icons.check, size: 18)
+                      else
+                        const SizedBox(width: 18),
+                      const SizedBox(width: 8),
+                      Text(s.label),
+                    ],
+                  ),
+                ),
+            ],
+          ),
           IconButton(
             tooltip: 'New reminder',
             onPressed: () async {
               final created = await showReminderFormSheet(
                 context,
                 savedPlaces: widget.appState.savedPlaces,
+                categories: widget.appState.allCategories,
               );
               if (created != null) {
                 await widget.appState.addReminder(created);
@@ -207,133 +366,203 @@ class _RemindersTabState extends State<_RemindersTab> {
         child: ResponsiveContainer(
           maxWidth: AppBreakpoints.maxGridWidth,
           padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  ResponsiveContainer.horizontalPaddingFor(
-                    MediaQuery.sizeOf(context).width,
-                  ),
-                  AppSpacing.md,
-                  ResponsiveContainer.horizontalPaddingFor(
-                    MediaQuery.sizeOf(context).width,
-                  ),
-                  AppSpacing.sm,
-                ),
-                child: AppTextInput(
-                  controller: _searchController,
-                  hint: 'Search reminders or locations…',
-                  prefixIcon: Icons.search,
-                  onChanged: (value) => setState(() => _query = value),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(Icons.close),
-                        ),
-                ),
-              ),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: widget.appState,
-                  builder: (context, _) {
-                    final q = _query.trim().toLowerCase();
-                    final items = widget.appState.reminders.where((r) {
-                      if (q.isEmpty) {
-                        return true;
-                      }
-                      return r.title.toLowerCase().contains(q) ||
-                          r.locationName.toLowerCase().contains(q) ||
-                          r.notes.toLowerCase().contains(q);
-                    }).toList(growable: false);
+          child: ListenableBuilder(
+            listenable: widget.appState,
+            builder: (context, _) {
+              final gutter = ResponsiveContainer.horizontalPaddingFor(
+                MediaQuery.sizeOf(context).width,
+              );
+              final categories = widget.appState.allCategories;
+              final items = _filterAndSort(widget.appState.reminders, now);
 
-                    if (items.isEmpty) {
-                      return AppEmptyState(
-                        icon: Icons.notifications_none_outlined,
-                        title: q.isEmpty
-                            ? 'No reminders yet'
-                            : 'No matching reminders',
-                        message: q.isEmpty
-                            ? 'Create a reminder from the Dashboard tab.'
-                            : 'Try a different keyword or clear the search.',
-                      );
-                    }
-
-                    final gutter = ResponsiveContainer.horizontalPaddingFor(
-                      MediaQuery.sizeOf(context).width,
-                    );
-                    return ListView.separated(
-                      padding: EdgeInsets.fromLTRB(
-                        gutter,
-                        AppSpacing.sm,
-                        gutter,
-                        AppSpacing.xxl,
-                      ),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.md),
-                      itemBuilder: (context, index) {
-                        final r = items[index];
-                        final status = r.statusAt(widget.referenceTime);
-                        return AppCard(
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReminderDetailScreen(
-                                reminderId: r.id,
-                                appState: widget.appState,
-                                referenceTime: widget.referenceTime,
-                              ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      gutter,
+                      AppSpacing.md,
+                      gutter,
+                      AppSpacing.sm,
+                    ),
+                    child: AppTextInput(
+                      controller: _searchController,
+                      hint: 'Search reminders, categories, places…',
+                      prefixIcon: Icons.search,
+                      onChanged: (value) => setState(() => _query = value),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                              icon: const Icon(Icons.close),
                             ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      key: const Key('reminders-category-bar'),
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      children: [
+                        ChoiceChip(
+                          label: const Text('All'),
+                          selected: _selectedCategory == null,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = null),
+                        ),
+                        for (final cat in categories) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          ChoiceChip(
+                            label: Text(cat),
+                            selected: _selectedCategory == cat,
+                            onSelected: (_) => setState(() {
+                              _selectedCategory =
+                                  _selectedCategory == cat ? null : cat;
+                            }),
                           ),
-                          child: Row(
-                            children: [
-                              Checkbox(
-                                value: r.isCompleted,
-                                onChanged: (_) => widget.appState
-                                    .toggleReminderCompleted(r.id),
+                        ],
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      key: const Key('reminders-filter-bar'),
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      children: [
+                        for (final status in ReminderStatus.values) ...[
+                          FilterChip(
+                            label: Text(status.label),
+                            selected: _selectedStatus == status,
+                            onSelected: (_) => setState(() {
+                              _selectedStatus =
+                                  _selectedStatus == status ? null : status;
+                            }),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                        ],
+                        for (final priority in ReminderPriority.values) ...[
+                          FilterChip(
+                            label: Text('${priority.label} priority'),
+                            selected: _selectedPriority == priority,
+                            onSelected: (_) => setState(() {
+                              _selectedPriority = _selectedPriority == priority
+                                  ? null
+                                  : priority;
+                            }),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                        ],
+                        PopupMenuButton<_DateFilter>(
+                          tooltip: 'Filter by date',
+                          initialValue: _dateFilter,
+                          onSelected: (value) =>
+                              setState(() => _dateFilter = value),
+                          itemBuilder: (_) => [
+                            for (final df in _DateFilter.values)
+                              PopupMenuItem<_DateFilter>(
+                                value: df,
+                                child: Text(df.label),
                               ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      r.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                          ],
+                          child: Chip(
+                            avatar: const Icon(Icons.date_range, size: 16),
+                            label: Text(_dateFilter.label),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: items.isEmpty
+                        ? AppEmptyState(
+                            icon: Icons.notifications_none_outlined,
+                            title: _hasActiveFilters
+                                ? 'No matching reminders'
+                                : 'No reminders yet',
+                            message: _hasActiveFilters
+                                ? 'Try clearing filters or searching another term.'
+                                : 'Create a reminder from the Dashboard or tap + above.',
+                            actionLabel:
+                                _hasActiveFilters ? 'Clear filters' : null,
+                            onAction:
+                                _hasActiveFilters ? _clearAllFilters : null,
+                          )
+                        : ListView.separated(
+                            padding: EdgeInsets.fromLTRB(
+                              gutter,
+                              AppSpacing.sm,
+                              gutter,
+                              AppSpacing.xxl,
+                            ),
+                            itemCount: items.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: AppSpacing.md),
+                            itemBuilder: (context, index) {
+                              final r = items[index];
+                              final status = r.statusAt(now);
+                              return AppCard(
+                                onTap: () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ReminderDetailScreen(
+                                      reminderId: r.id,
+                                      appState: widget.appState,
+                                      referenceTime: widget.referenceTime,
                                     ),
-                                    Text(
-                                      r.locationName.isNotEmpty
-                                          ? '${r.category.label} · ${r.priority.label} · ${r.locationName}'
-                                          : '${r.category.label} · ${r.priority.label} priority',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Checkbox(
+                                      value: r.isCompleted,
+                                      onChanged: (_) => widget.appState
+                                          .toggleReminderCompleted(r.id),
+                                    ),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            r.title,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium,
+                                          ),
+                                          Text(
+                                            r.locationName.isNotEmpty
+                                                ? '${r.category} · ${r.priority.label} · ${r.locationName}'
+                                                : '${r.category} · ${r.priority.label} priority',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    StatusBadge(
+                                      label: status.label,
+                                      color: status == ReminderStatus.overdue
+                                          ? AppColors.danger
+                                          : status == ReminderStatus.completed
+                                              ? AppColors.success
+                                              : AppColors.info,
                                     ),
                                   ],
                                 ),
-                              ),
-                              StatusBadge(
-                                label: status.label,
-                                color: status == ReminderStatus.overdue
-                                    ? AppColors.danger
-                                    : status == ReminderStatus.completed
-                                        ? AppColors.success
-                                        : AppColors.info,
-                              ),
-                            ],
+                              );
+                            },
                           ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

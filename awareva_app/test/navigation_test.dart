@@ -57,7 +57,10 @@ void main() {
 
       expect(tester.widget<NavigationBar>(navBar).selectedIndex, 1);
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Search reminders or locations…'),
+        find.widgetWithText(
+          TextFormField,
+          'Search reminders, categories, places…',
+        ),
         'Sparkle',
       );
       await tester.pumpAndSettle();

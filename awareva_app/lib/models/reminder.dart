@@ -12,17 +12,41 @@ enum ReminderStatus {
   final String label;
 }
 
-/// Category grouping for a [Reminder].
-enum ReminderCategory {
-  general('General'),
-  errands('Errands'),
-  work('Work'),
-  health('Health'),
-  personal('Personal');
+/// Built-in reminder category names.
+abstract final class ReminderCategories {
+  static const String shopping = 'Shopping';
+  static const String college = 'College';
+  static const String work = 'Work';
+  static const String personal = 'Personal';
 
-  const ReminderCategory(this.label);
+  static const List<String> defaults = <String>[
+    shopping,
+    college,
+    work,
+    personal,
+  ];
 
-  final String label;
+  static String normalize(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty) {
+      return personal;
+    }
+    switch (trimmed.toLowerCase()) {
+      case 'shopping':
+      case 'errands':
+        return shopping;
+      case 'college':
+        return college;
+      case 'work':
+        return work;
+      case 'personal':
+      case 'general':
+      case 'health':
+        return personal;
+      default:
+        return trimmed;
+    }
+  }
 }
 
 /// Urgency level for a [Reminder].
@@ -72,7 +96,7 @@ class Reminder {
     this.trigger = GeofenceTrigger.arrive,
     this.radiusMeters,
     this.notes = '',
-    this.category = ReminderCategory.general,
+    this.category = ReminderCategories.personal,
     this.priority = ReminderPriority.medium,
     this.recurrence = RecurrenceRule.oneTime,
     this.customIntervalDays = 1,
@@ -91,7 +115,7 @@ class Reminder {
   final GeofenceTrigger trigger;
   final double? radiusMeters;
   final String notes;
-  final ReminderCategory category;
+  final String category;
   final ReminderPriority priority;
   final RecurrenceRule recurrence;
   final int customIntervalDays;
@@ -212,7 +236,7 @@ class Reminder {
     double? radiusMeters,
     bool clearLocation = false,
     String? notes,
-    ReminderCategory? category,
+    String? category,
     ReminderPriority? priority,
     RecurrenceRule? recurrence,
     int? customIntervalDays,
@@ -259,10 +283,7 @@ class Reminder {
       ),
       radiusMeters: (json['radiusMeters'] as num?)?.toDouble(),
       notes: json['notes'] as String? ?? '',
-      category: ReminderCategory.values.firstWhere(
-        (c) => c.name == json['category'],
-        orElse: () => ReminderCategory.general,
-      ),
+      category: ReminderCategories.normalize(json['category'] as String?),
       priority: ReminderPriority.values.firstWhere(
         (p) => p.name == json['priority'],
         orElse: () => ReminderPriority.medium,
@@ -290,7 +311,7 @@ class Reminder {
         'trigger': trigger.name,
         'radiusMeters': radiusMeters,
         'notes': notes,
-        'category': category.name,
+        'category': category,
         'priority': priority.name,
         'recurrence': recurrence.name,
         'customIntervalDays': customIntervalDays,

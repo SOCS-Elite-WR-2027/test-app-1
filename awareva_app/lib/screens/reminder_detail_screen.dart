@@ -60,6 +60,7 @@ class ReminderDetailScreen extends StatelessWidget {
       context,
       existing: current,
       savedPlaces: appState.savedPlaces,
+      categories: appState.allCategories,
     );
     if (updated != null) {
       await appState.updateReminder(updated);
@@ -168,7 +169,7 @@ class ReminderDetailScreen extends StatelessWidget {
                               color: _statusColor(status),
                             ),
                             StatusBadge(
-                              label: reminder.category.label,
+                              label: reminder.category,
                               color: AppColors.brandPrimary,
                               icon: Icons.folder_outlined,
                             ),

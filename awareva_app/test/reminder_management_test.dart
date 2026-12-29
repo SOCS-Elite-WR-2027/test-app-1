@@ -60,8 +60,8 @@ void main() {
         'City Clinic',
       );
 
-      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Health'));
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Health'));
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Shopping'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Shopping'));
       await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'High'));
       await tester.tap(find.widgetWithText(ChoiceChip, 'High'));
 
@@ -96,7 +96,7 @@ void main() {
       expect(created.title, 'Annual checkup');
       expect(created.notes, 'Bring lab report');
       expect(created.locationName, 'City Clinic');
-      expect(created.category, ReminderCategory.health);
+      expect(created.category, ReminderCategories.shopping);
       expect(created.priority, ReminderPriority.high);
       expect(created.dueAt, isNotNull);
 
@@ -104,7 +104,7 @@ void main() {
       final reloaded = AppState();
       await reloaded.load();
       expect(reloaded.reminders, hasLength(1));
-      expect(reloaded.reminders.first.category, ReminderCategory.health);
+      expect(reloaded.reminders.first.category, ReminderCategories.shopping);
       expect(reloaded.reminders.first.priority, ReminderPriority.high);
 
       // 3. View reminder details.
@@ -113,7 +113,7 @@ void main() {
 
       expect(find.byType(ReminderDetailScreen), findsOneWidget);
       expect(find.text('Bring lab report'), findsOneWidget);
-      expect(find.text('Health'), findsOneWidget);
+      expect(find.text('Shopping'), findsOneWidget);
       expect(find.text('High priority'), findsOneWidget);
 
       // 4. Edit reminder.
@@ -139,7 +139,7 @@ void main() {
       final afterEdit = AppState();
       await afterEdit.load();
       expect(afterEdit.reminders.first.title, 'Dental checkup');
-      expect(afterEdit.reminders.first.category, ReminderCategory.work);
+      expect(afterEdit.reminders.first.category, ReminderCategories.work);
       expect(afterEdit.reminders.first.priority, ReminderPriority.low);
 
       // 5. Complete reminder.

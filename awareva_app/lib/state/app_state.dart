@@ -33,6 +33,7 @@ class AppState extends ChangeNotifier {
   final Map<String, int> _bestScores = <String, int>{};
   final List<Reminder> _reminders = <Reminder>[];
   final List<SavedPlace> _savedPlaces = <SavedPlace>[];
+  final List<String> _customCategories = <String>[];
 
   bool _loaded = false;
   bool _isLoading = false;
@@ -86,6 +87,23 @@ class AppState extends ChangeNotifier {
   /// All saved places with reminder radii.
   List<SavedPlace> get savedPlaces => List.unmodifiable(_savedPlaces);
 
+  /// User-defined custom reminder categories.
+  List<String> get customCategories => List.unmodifiable(_customCategories);
+
+  /// Combined built-in and custom reminder categories.
+  List<String> get allCategories {
+    final seen = <String>{...ReminderCategories.defaults};
+    for (final c in _customCategories) {
+      seen.add(c);
+    }
+    for (final r in _reminders) {
+      if (r.category.isNotEmpty) {
+        seen.add(r.category);
+      }
+    }
+    return seen.toList(growable: false);
+  }
+
   /// Reminders filtered by [status] at [referenceTime].
   List<Reminder> remindersByStatus(
     ReminderStatus status, {
@@ -127,6 +145,9 @@ class AppState extends ChangeNotifier {
       _savedPlaces
         ..clear()
         ..addAll(stored.savedPlaces);
+      _customCategories
+        ..clear()
+        ..addAll(stored.customCategories);
 
       final launchReminderId = await _notificationService.initialize();
       if (launchReminderId != null && launchReminderId.isNotEmpty) {
@@ -246,8 +267,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Registers a custom reminder category and persists it locally.
+  Future<void> addCustomCategory(String category) async {
+    final trimmed = category.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final exists = allCategories.any(
+      (c) => c.toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (exists) {
+      return;
+    }
+    _customCategories.add(trimmed);
+    notifyListeners();
+    await _persist();
+  }
+
   /// Adds a new reminder, persists it locally, and registers any geofence.
   Future<void> addReminder(Reminder reminder) async {
+    if (reminder.category.isNotEmpty &&
+        !allCategories.any(
+          (c) => c.toLowerCase() == reminder.category.toLowerCase(),
+        )) {
+      _customCategories.add(reminder.category);
+    }
     _reminders.insert(0, reminder);
     notifyListeners();
     await _persist();
@@ -368,6 +412,7 @@ class AppState extends ChangeNotifier {
       bestScores: _bestScores,
       reminders: _reminders,
       savedPlaces: _savedPlaces,
+      customCategories: _customCategories,
     );
     final message = ok ? null : 'Could not save your progress locally.';
     if (message != _lastSaveError) {

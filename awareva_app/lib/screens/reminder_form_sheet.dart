@@ -15,6 +15,7 @@ Future<Reminder?> showReminderFormSheet(
   BuildContext context, {
   Reminder? existing,
   List<SavedPlace> savedPlaces = const <SavedPlace>[],
+  List<String> categories = ReminderCategories.defaults,
 }) {
   return showModalBottomSheet<Reminder>(
     context: context,
@@ -23,6 +24,7 @@ Future<Reminder?> showReminderFormSheet(
     builder: (_) => ReminderFormSheet(
       existing: existing,
       savedPlaces: savedPlaces,
+      categories: categories,
     ),
   );
 }
@@ -34,10 +36,12 @@ class ReminderFormSheet extends StatefulWidget {
     super.key,
     this.existing,
     this.savedPlaces = const <SavedPlace>[],
+    this.categories = ReminderCategories.defaults,
   });
 
   final Reminder? existing;
   final List<SavedPlace> savedPlaces;
+  final List<String> categories;
 
   @override
   State<ReminderFormSheet> createState() => _ReminderFormSheetState();
@@ -50,7 +54,8 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
   late final TextEditingController _notesController;
   late final TextEditingController _intervalController;
 
-  late ReminderCategory _category;
+  late String _category;
+  late List<String> _availableCategories;
   late ReminderPriority _priority;
   late RecurrenceRule _recurrence;
   late bool _isPaused;
@@ -75,7 +80,11 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
     _intervalController = TextEditingController(
       text: (existing?.customIntervalDays ?? 2).toString(),
     );
-    _category = existing?.category ?? ReminderCategory.general;
+    _category = existing?.category ?? ReminderCategories.personal;
+    _availableCategories = <String>{
+      ...widget.categories,
+      _category,
+    }.toList();
     _priority = existing?.priority ?? ReminderPriority.medium;
     _recurrence = existing?.recurrence ?? RecurrenceRule.oneTime;
     _isPaused = existing?.isPaused ?? false;
@@ -146,6 +155,24 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
       _selectedDate = null;
       _selectedTime = null;
     });
+  }
+
+  Future<void> _addCustomCategory() async {
+    final created = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CustomCategoryDialog(),
+    );
+
+    if (created != null && created.isNotEmpty && mounted) {
+      setState(() {
+        if (!_availableCategories.any(
+          (c) => c.toLowerCase() == created.toLowerCase(),
+        )) {
+          _availableCategories.add(created);
+        }
+        _category = created;
+      });
+    }
   }
 
   DateTime? _buildDueAt() {
@@ -373,12 +400,17 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  for (final cat in ReminderCategory.values)
+                  for (final cat in _availableCategories)
                     ChoiceChip(
-                      label: Text(cat.label),
+                      label: Text(cat),
                       selected: _category == cat,
                       onSelected: (_) => setState(() => _category = cat),
                     ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 16),
+                    label: const Text('Custom'),
+                    onPressed: _addCustomCategory,
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
@@ -482,6 +514,60 @@ class _ReminderFormSheetState extends State<ReminderFormSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CustomCategoryDialog extends StatefulWidget {
+  const _CustomCategoryDialog();
+
+  @override
+  State<_CustomCategoryDialog> createState() => _CustomCategoryDialogState();
+}
+
+class _CustomCategoryDialogState extends State<_CustomCategoryDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Custom category'),
+      content: Form(
+        key: _formKey,
+        child: AppTextInput(
+          controller: _controller,
+          label: 'Category name',
+          hint: 'Fitness, Travel, Finance',
+          autofocus: true,
+          validator: (v) =>
+              ValidationHelpers.validateRequired(v, field: 'Category name') ??
+              ValidationHelpers.validateSafeText(v, field: 'Category name'),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) {
+              return;
+            }
+            Navigator.of(context).pop(
+              ValidationHelpers.sanitize(_controller.text),
+            );
+          },
+          child: const Text('Add'),
+        ),
+      ],
     );
   }
 }
