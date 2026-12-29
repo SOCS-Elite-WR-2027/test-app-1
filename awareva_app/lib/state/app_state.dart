@@ -1,17 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/reminder.dart';
 import '../models/saved_place.dart';
+import '../services/geofence_service.dart';
 import '../services/local_storage.dart';
 
-/// App-wide state for bookmarked topics and best quiz scores.
+/// App-wide state for bookmarked topics, best quiz scores, reminders, and
+/// saved places.
 ///
-/// Persists changes locally as JSON with [LocalStorage] so everything works
-/// offline.
+/// Persists changes locally as JSON with [LocalStorage] and syncs active
+/// location triggers with [GeofenceService].
 class AppState extends ChangeNotifier {
-  AppState({LocalStorage? storage}) : _storage = storage ?? const LocalStorage();
+  AppState({
+    LocalStorage? storage,
+    GeofenceService? geofenceService,
+  })  : _storage = storage ?? const LocalStorage(),
+        _geofenceService = geofenceService ?? AndroidGeofenceService();
 
   final LocalStorage _storage;
+  final GeofenceService _geofenceService;
+  StreamSubscription<GeofenceEvent>? _geofenceSubscription;
 
   final Set<String> _bookmarks = <String>{};
   final Map<String, int> _bestScores = <String, int>{};
@@ -23,6 +33,8 @@ class AppState extends ChangeNotifier {
   bool _disposed = false;
   String? _loadError;
   String? _lastSaveError;
+  String? _geofenceWarning;
+  GeofenceEvent? _lastTriggeredEvent;
 
   /// Whether persisted data has been loaded from disk.
   bool get isLoaded => _loaded;
@@ -35,6 +47,15 @@ class AppState extends ChangeNotifier {
 
   /// A message describing the last failed save, or `null` when saves succeed.
   String? get lastSaveError => _lastSaveError;
+
+  /// Warning shown when geofence registration needs background permission.
+  String? get geofenceWarning => _geofenceWarning;
+
+  /// Most recent arrival/departure transition emitted by [GeofenceService].
+  GeofenceEvent? get lastTriggeredEvent => _lastTriggeredEvent;
+
+  /// Exposed for UI readiness checks (background permission / battery settings).
+  GeofenceService get geofenceService => _geofenceService;
 
   /// Ids of all bookmarked topics.
   Set<String> get bookmarks => Set.unmodifiable(_bookmarks);
@@ -90,6 +111,14 @@ class AppState extends ChangeNotifier {
         ..clear()
         ..addAll(stored.savedPlaces);
 
+      _geofenceSubscription ??=
+          _geofenceService.events.listen(_handleGeofenceEvent);
+      for (final reminder in _reminders) {
+        if (reminder.hasLocationTrigger && !reminder.isCompleted) {
+          await _syncGeofence(reminder);
+        }
+      }
+
       _loaded = true;
     } catch (error) {
       if (_disposed) {
@@ -108,6 +137,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _geofenceSubscription?.cancel();
     super.dispose();
   }
 
@@ -141,14 +171,49 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// Adds a new reminder and persists it locally.
+  void _handleGeofenceEvent(GeofenceEvent event) {
+    if (_disposed) {
+      return;
+    }
+    _lastTriggeredEvent = event;
+    notifyListeners();
+  }
+
+  Future<void> _syncGeofence(Reminder reminder) async {
+    try {
+      await _geofenceService.registerForReminder(reminder);
+      if (!_disposed && _geofenceWarning != null) {
+        _geofenceWarning = null;
+        notifyListeners();
+      }
+    } on GeofenceException catch (e) {
+      if (!_disposed) {
+        _geofenceWarning = e.message;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _removeGeofence(String reminderId) async {
+    try {
+      await _geofenceService.removeForReminder(reminderId);
+    } on GeofenceException catch (e) {
+      if (!_disposed) {
+        _geofenceWarning = e.message;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Adds a new reminder, persists it locally, and registers any geofence.
   Future<void> addReminder(Reminder reminder) async {
     _reminders.insert(0, reminder);
     notifyListeners();
     await _persist();
+    await _syncGeofence(reminder);
   }
 
-  /// Updates an existing reminder by id and persists it locally.
+  /// Updates an existing reminder by id, persists it, and syncs geofence.
   Future<void> updateReminder(Reminder updated) async {
     final index = _reminders.indexWhere((r) => r.id == updated.id);
     if (index == -1) {
@@ -157,6 +222,7 @@ class AppState extends ChangeNotifier {
     _reminders[index] = updated;
     notifyListeners();
     await _persist();
+    await _syncGeofence(updated);
   }
 
   /// Toggles completion state for the reminder with [reminderId].
@@ -166,12 +232,14 @@ class AppState extends ChangeNotifier {
       return;
     }
     final current = _reminders[index];
-    _reminders[index] = current.copyWith(isCompleted: !current.isCompleted);
+    final next = current.copyWith(isCompleted: !current.isCompleted);
+    _reminders[index] = next;
     notifyListeners();
     await _persist();
+    await _syncGeofence(next);
   }
 
-  /// Deletes the reminder with [reminderId] and persists the change.
+  /// Deletes the reminder with [reminderId] and removes any geofence.
   Future<void> deleteReminder(String reminderId) async {
     final before = _reminders.length;
     _reminders.removeWhere((r) => r.id == reminderId);
@@ -180,6 +248,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await _persist();
+    await _removeGeofence(reminderId);
   }
 
   /// Adds a new saved place and persists it locally.

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/reminder.dart';
 import '../services/auth_service.dart';
+import '../services/geofence_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
@@ -39,6 +40,21 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   ReminderStatus? _selectedStatus;
+  GeofenceReadiness? _readiness;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkGeofenceReadiness();
+  }
+
+  Future<void> _checkGeofenceReadiness() async {
+    final readiness = await widget.appState.geofenceService.checkReadiness();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _readiness = readiness);
+  }
 
   DateTime get _now => widget.referenceTime ?? DateTime.now();
 
@@ -190,6 +206,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     overdueCount: overdue.length,
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  if (all.any((r) => r.hasLocationTrigger && !r.isCompleted) &&
+                      _readiness != null &&
+                      !_readiness!.isReady) ...[
+                    _GeofenceReadinessBanner(
+                      readiness: _readiness!,
+                      onGrantPermission: () async {
+                        await widget.appState.geofenceService
+                            .requestBackgroundPermission();
+                        await _checkGeofenceReadiness();
+                      },
+                      onOpenBatterySettings: () async {
+                        await widget.appState.geofenceService
+                            .openBatteryOptimizationSettings();
+                        await _checkGeofenceReadiness();
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  if (widget.appState.geofenceWarning != null) ...[
+                    AppCard(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      borderColor:
+                          theme.colorScheme.error.withValues(alpha: 0.45),
+                      backgroundColor:
+                          theme.colorScheme.error.withValues(alpha: 0.08),
+                      child: Text(
+                        widget.appState.geofenceWarning!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
                   _SummaryGrid(
                     isWide: isWide,
                     upcomingCount: upcoming.length,
@@ -284,6 +334,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _GeofenceReadinessBanner extends StatelessWidget {
+  const _GeofenceReadinessBanner({
+    required this.readiness,
+    required this.onGrantPermission,
+    required this.onOpenBatterySettings,
+  });
+
+  final GeofenceReadiness readiness;
+  final VoidCallback onGrantPermission;
+  final VoidCallback onOpenBatterySettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppCard(
+      borderColor: AppColors.warning.withValues(alpha: 0.45),
+      backgroundColor: AppColors.warning.withValues(alpha: 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.battery_alert_outlined, color: AppColors.warning),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Background geofence setup needed',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            !readiness.hasBackgroundPermission
+                ? 'Allow "All the time" location access so arrival and departure reminders fire in the background.'
+                : 'Disable battery optimization for Awareva so Android does not delay background geofence triggers.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              if (!readiness.hasBackgroundPermission)
+                AppButton(
+                  label: 'Allow background location',
+                  variant: AppButtonVariant.outline,
+                  onPressed: onGrantPermission,
+                ),
+              if (!readiness.isIgnoringBatteryOptimizations)
+                AppButton(
+                  label: 'Battery settings',
+                  variant: AppButtonVariant.outline,
+                  onPressed: onOpenBatterySettings,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
