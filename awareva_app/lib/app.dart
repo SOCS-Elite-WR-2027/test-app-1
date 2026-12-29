@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/sample_questions.dart';
 import 'data/sample_topics.dart';
 import 'models/topic.dart';
 import 'screens/quick_reference_screen.dart';
@@ -79,7 +80,19 @@ class _AwarevaAppState extends State<AwarevaApp> {
   }
 
   void _openQuiz(Topic topic) {
-    _push(QuizScreen(topic: topic, appState: _appState));
+    final questions = sampleQuestions
+        .where((q) => q.topicId == topic.id)
+        .toList(growable: false);
+    if (questions.isEmpty) {
+      return; // Button is disabled in this case; guard anyway.
+    }
+    _push(
+      QuizScreen(
+        topic: topic,
+        appState: _appState,
+        questions: questions,
+      ),
+    );
   }
 
   void _openQuickReference(Topic topic) {

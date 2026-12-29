@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/sample_questions.dart';
 import '../models/topic.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -13,10 +14,15 @@ class TopicDetailScreen extends StatelessWidget {
     required this.appState,
     this.onStartQuiz,
     this.onQuickReference,
+    this.hasQuiz,
   });
 
   final Topic topic;
   final AppState appState;
+
+  /// Overrides the quiz availability check. When omitted, the screen checks
+  /// whether any sample question belongs to [topic].
+  final bool? hasQuiz;
 
   /// Opens the quiz for this topic. When omitted the button is disabled.
   final VoidCallback? onStartQuiz;
@@ -113,10 +119,15 @@ class TopicDetailScreen extends StatelessWidget {
     );
   }
 
+  /// Whether this topic has at least one quiz question.
+  bool get _quizAvailable =>
+      hasQuiz ?? sampleQuestions.any((q) => q.topicId == topic.id);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final quizAvailable = _quizAvailable;
 
     return Scaffold(
       appBar: AppBar(
@@ -229,10 +240,14 @@ class TopicDetailScreen extends StatelessWidget {
             ],
             const SizedBox(height: 32),
             AppButton(
-              label: 'Test your knowledge',
-              icon: Icons.quiz_outlined,
+              label: quizAvailable
+                  ? 'Test your knowledge'
+                  : 'Quiz coming soon',
+              icon: quizAvailable
+                  ? Icons.quiz_outlined
+                  : Icons.hourglass_empty,
               expanded: true,
-              onPressed: onStartQuiz,
+              onPressed: quizAvailable ? onStartQuiz : null,
             ),
             const SizedBox(height: 12),
             AppButton(
